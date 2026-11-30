@@ -766,3 +766,16 @@ body.celledit .coach{display:none}
 .elevbox figcaption{padding-top:9px;border-top:1px solid var(--line);font-size:11.5px;line-height:1.45;color:var(--muted)}
 .specs{gap:8px}
 .specs .sublbl{padding-top:11px;border-top:1px solid var(--ink)}
+
+/* Le choix de l'unité : un petit sélecteur posé là où on lit les chiffres — sous la photo quand on tape
+   ses cotes, et en tête du dessin coté. Les millimètres restent l'unité de la découpe ; le centimètre
+   n'est qu'une façon de lire. */
+.urow{display:flex;align-items:center;gap:10px}
+.ulab{font-family:var(--f-num);font-size:10px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--muted)}
+.useg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:2px;background:var(--surface);gap:2px}
+.useg button{all:unset;cursor:pointer;min-width:38px;height:26px;display:grid;place-items:center;border-radius:999px;
+  font-family:var(--f-num);font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--muted)}
+.useg button[aria-pressed="true"]{background:var(--ink);color:var(--on-ink)}
+.useg button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.elevhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.cote .u .uu{font-family:var(--f-num);font-size:11.5px;color:var(--muted)}

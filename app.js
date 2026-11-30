@@ -122,6 +122,41 @@ const S = {
   view: '3d', hcat: 'Toutes',
   hits: [], keys2d: [], anim2d: false, pane: 'modele', ntab: 'steps', nstep: 0, notice: null, projId: null, projName: '' };
 
+/* ================= l'unité des cotes =================
+   Les cotes du meuble s'affichent en millimètres ou en centimètres, au choix : beaucoup de gens pensent
+   leur meuble en centimètres. Le modèle, lui, reste en millimètres — c'est l'unité des panneaux et de la
+   découpe, et arrondir à l'affichage ne doit jamais arrondir la pièce. Ce qui ne bouge pas : les
+   références de quincaillerie (vis 4 × 40, charnière Ø 35), les épaisseurs de panneau et les cotes de
+   perçage de la notice, qui se disent en millimètres dans n'importe quel atelier. */
+let UNIT = 'mm'; try { if (localStorage.getItem('snug.unit') === 'cm') UNIT = 'cm'; } catch {}
+const uv = (mm) => (UNIT === 'cm' ? +mm / 10 : +mm);
+const unum = (mm) => {
+  const v = uv(mm); if (!isFinite(v)) return '?';
+  const d = UNIT === 'cm' && Math.round(v * 10) % 10 ? 1 : 0;
+  return v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+};
+const dim = (mm) => `${unum(mm)} ${UNIT}`;                        // « 1 590 mm » ou « 159 cm »
+const dimx = (...v) => v.map(unum).join(' × ') + ' ' + UNIT;      // « 1 590 × 900 × 330 mm »
+const toMM = (v) => (UNIT === 'cm' ? +v * 10 : +v);               // ce qui est tapé → millimètres
+// Le moteur marque ses cotes ⟨1590⟩ au lieu de les écrire : on les rend ici, dans l'unité du moment.
+const unmark = (t) => String(t == null ? '' : t).replace(/\u27e8(\d+(?:[.,]\d+)?)\u27e9/g, (_, n) => dim(+String(n).replace(',', '.')));
+const unitStep = () => (UNIT === 'cm' ? 'any' : '1');
+function setUnit(u) {
+  UNIT = u === 'cm' ? 'cm' : 'mm'; try { localStorage.setItem('snug.unit', UNIT); } catch {}
+  document.querySelectorAll('.useg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.unit === UNIT)));
+  if (S.zones.length) { S.zones.forEach((z, i) => syncZoneInputs(i)); drawCotes(); }
+  if (S.active >= 0 && S.result[S.active]) { renderResult(); if (S.selCell) renderCell(); }
+}
+// Le même petit sélecteur partout : l'unité se change là où on lit les chiffres.
+function unitSeg(label) {
+  return `<div class="urow">${label ? `<span class="ulab">${label}</span>` : ''}<div class="useg" role="group" aria-label="Unité des cotes">
+    <button type="button" data-unit="mm" aria-pressed="${UNIT === 'mm'}">mm</button>
+    <button type="button" data-unit="cm" aria-pressed="${UNIT === 'cm'}">cm</button></div></div>`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('.useg button'); if (b) setUnit(b.dataset.unit);
+});
+
 /* ================= textures and lighting ================= */
 const TEX = {}, DURL = {};
 function hashStr(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -268,7 +303,7 @@ function badge(g, x, y, t, r) {
   g.fillStyle = '#FA4800'; g.font = `700 ${Math.round(r * 1.05)}px "Geist", system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x, y + r * .06); g.restore();
 }
 /* Zones on the photo: the selected one has round handles in its corners and labelled dimensions that can be tapped. */
-const fmtMM = (v) => (pos(v) ? R0(pos(v)).toLocaleString('fr-FR') : '?');
+const fmtMM = (v) => (pos(v) ? unum(pos(v)) + ' ' + UNIT : '?');   // les étiquettes posées sur la photo suivent l'unité choisie
 function pill(g, x, y, txt, k, strong) {
   g.font = `700 ${Math.round(12.5 * k)}px "Geist", system-ui, sans-serif`;
   const w = g.measureText(txt).width + 16 * k, h = 24 * k;
@@ -362,7 +397,13 @@ function zoneAuto(z) {
 }
 function syncZoneInputs(i) {
   const z = S.zones[i]; if (!z) return; const m = zMan(z);
-  ['A', 'B', 'C'].forEach((k) => { const inp = $(`#z${i}${k}`); if (!inp) return; if (document.activeElement !== inp) inp.value = z[k]; const auto = !m[k] && pos(z[k]); inp.closest('.cote').classList.toggle('auto', !!auto); });
+  ['A', 'B', 'C', 'D'].forEach((k) => {
+    const inp = $(`#z${i}${k}`); if (!inp) return;
+    if (document.activeElement !== inp) { inp.step = unitStep(); inp.value = pos(z[k]) ? unum(z[k]).replace(/\s/g, '').replace(',', '.') : ''; }
+    const u = inp.parentElement.querySelector('.uu'); if (u) u.textContent = UNIT;
+    if (z.est && +z.est[k] > 0) inp.placeholder = '≈ ' + unum(z.est[k]);
+    if (k !== 'D') { const auto = !m[k] && pos(z[k]); inp.closest('.cote').classList.toggle('auto', !!auto); }
+  });
 }
 function drawZonesOn(g, W, H, zones, sel, full, k) {
   k = k || 1; const hits = []; const GOLD = '#FA4800';
@@ -554,15 +595,16 @@ function renderZones() {
   $('#drawStart').hidden = S.drawing || S.zones.length > 0; $('#drawBtn').hidden = !S.zones.length;
   $('#zoneHint').textContent = !S.zones.length ? '' : S.zones.length > 1 ? `${S.zones.length} zones : chacune devient un module. Touchez une zone pour la sélectionner.` : '';
   $('.zonetip').hidden = !S.zones.length || !!S.zonesTouched;
+  $('#zoneUnit').innerHTML = S.zones.length ? unitSeg('Vos cotes en') : '';
   S.zones.forEach((z, i) => {
     const card = document.createElement('div'); card.className = 'card zonecard' + (i === S.sel ? ' sel' : '');
     card.innerHTML = `<div class="zhead"><span class="znum">${i + 1}</span><b>Zone ${i + 1}</b><span class="sp"></span><button type="button" class="link danger" data-act="del">Supprimer</button></div>${i === 0 || i === S.sel ? DIM_SVG : ''}<p class="onemeasure"><b>Une seule mesure suffit.</b> Entrez la largeur, la hauteur ou la profondeur : COTEO calcule les deux autres d’après la photo. Vous pouvez les corriger au mètre.</p><div class="cotes"></div>`;
     const ct = card.querySelector('.cotes');
     DIMS.forEach(([k, l, sub]) => {
       const id = `z${i}${k}`; const row = document.createElement('div'); row.className = 'cote';
-      row.innerHTML = `<span class="k">${k}</span><label for="${id}"><b>${l}</b><small>${sub}</small></label><span class="u"><em class="autotag">calculé</em><input id="${id}" type="number" inputmode="numeric" min="0" placeholder="0"><span>mm</span></span>`;
-      const inp = row.querySelector('input'); inp.value = z[k]; if (z.est && +z.est[k] > 0) inp.placeholder = '≈ ' + Math.round(+z.est[k]);
-      inp.addEventListener('input', () => { z[k] = inp.value; if (k !== 'D') { zMan(z)[k] = !!pos(inp.value); zoneAuto(z); syncZoneInputs(i); } drawCotes(); });
+      row.innerHTML = `<span class="k">${k}</span><label for="${id}"><b>${l}</b><small>${sub}</small></label><span class="u"><em class="autotag">calculé</em><input id="${id}" type="number" inputmode="decimal" min="0" step="${unitStep()}" placeholder="0"><span class="uu">${UNIT}</span></span>`;
+      const inp = row.querySelector('input'); inp.value = pos(z[k]) ? unum(z[k]) .replace(/\s/g, '').replace(',', '.') : ''; if (z.est && +z.est[k] > 0) inp.placeholder = '≈ ' + unum(z.est[k]);
+      inp.addEventListener('input', () => { z[k] = inp.value === '' ? '' : toMM(inp.value); if (k !== 'D') { zMan(z)[k] = !!pos(z[k]); zoneAuto(z); syncZoneInputs(i); } drawCotes(); });
       inp.addEventListener('focus', () => { if (S.sel !== i) { S.sel = i; drawCotes(); document.querySelectorAll('.zonecard').forEach((c, j) => c.classList.toggle('sel', j === i)); } });
       ct.appendChild(row);
     });
@@ -862,8 +904,8 @@ function renderItems() {
     minus.onclick = () => { it[d.id] = Math.max(0, num(it[d.id]) - 1); upd(); };
     const zoneH = Math.max(0, ...S.zones.map((z) => pos(z.B))), need = d.hMin || d.h;
     const tooTall = zoneH > 0 && need && need > zoneH - 120;
-    if (tooTall) { tile.classList.add('warn'); tile.insertAdjacentHTML('beforeend', '<span class="wtag">Trop haut</span>'); add.title = `Il faut environ ${need} mm de haut ; votre zone fait ${zoneH} mm.`; }
-    const add0 = add.onclick; add.onclick = () => { add0(); if (tooTall && num(it[d.id]) > 0) toast(`${d.nom} : il faut environ ${need.toLocaleString('fr-FR')} mm de haut, votre zone fait ${zoneH.toLocaleString('fr-FR')} mm.`); };
+    if (tooTall) { tile.classList.add('warn'); tile.insertAdjacentHTML('beforeend', '<span class="wtag">Trop haut</span>'); add.title = `Il faut environ ${dim(need)} de haut ; votre zone fait ${zoneH} mm.`; }
+    const add0 = add.onclick; add.onclick = () => { add0(); if (tooTall && num(it[d.id]) > 0) toast(`${d.nom} : il faut environ ${dim(need)} de haut, votre zone fait ${zoneH.toLocaleString('fr-FR')} mm.`); };
     upd(); box.appendChild(tile);
   });
   // objects added by hand
@@ -918,7 +960,7 @@ async function aiPhoto() {
     if (proj) lines.push(`<li>Projet : <b>${proj[1]}</b></li>`);
     if (objs.length) lines.push(`<li>Déjà là : ${objs.map(([k, v]) => { const it = ENG.itemsOf(proj[0]).find((i) => i.id === k); return (+v > 1 ? v + ' × ' : '') + it.nom.toLowerCase(); }).join(', ')}</li>`);
     if (zoneOk) lines.push('<li>Zone du meuble tracée sur la photo</li>');
-    notes.forEach((n) => lines.push(`<li class="muted">${n.replace(/[<>&]/g, '')}</li>`));
+    notes.forEach((n) => lines.push(`<li class="muted">${unmark(n).replace(/[<>&]/g, '')}</li>`));
     if (!lines.length) { aiCard(el, `<div class="aihead">${SPARK}<b>Rien de particulier repéré</b></div>`); return; }
     aiCard(el, `<div class="aihead">${SPARK}<b>Repéré par l’IA</b></div><ul class="ailist">${lines.join('')}</ul><div class="rowb"><span class="muted small">Vous gardez la main ensuite.</span><button type="button" class="btn primary sm" id="aiApply">Appliquer</button></div>`);
     $('#aiApply').onclick = () => {
@@ -1088,11 +1130,11 @@ async function makePdf(kind) {
   // cover
   text('COTEO', 9, { bold: true, color: gold, after: 1 });
   text(`${projectName()} · version ${p.nom}`, 20, { bold: true, after: 2 });
-  text(`${new Date().toLocaleDateString('fr-FR')} · ${Ls.map((L) => `${R0(L.W)} × ${R0(L.H)} × ${R0(L.D)} mm`).join(', ')}`, 10, { color: mute, after: 4 });
+  text(`${new Date().toLocaleDateString('fr-FR')} · ${Ls.map((L) => dimx(L.W, L.H, L.D)).join(', ')}`, 10, { color: mute, after: 4 });
   try { const img = productShot(); if (img) { const h = CW * 372 / 496; need(h); doc.addImage('data:image/jpeg;base64,' + img, 'JPEG', M, y, CW, h); y += h + 4; } } catch {}
   text(`Prix estimé : ${eur(total)} · Durée : ${p.duree || '-'} · Difficulté : ${['Facile', 'Moyen', 'Avancé'][clamp(Math.round(+p.difficulte || 2), 1, 3) - 1]}`, 11, { bold: true, after: 2 });
   if (p.resume) text(p.resume, 10, { after: 2 });
-  if (p.attention) text('Attention : ' + p.attention, 9.5, { color: [150, 80, 10], after: 2 });
+  if (p.attention) text('Attention : ' + unmark(p.attention), 9.5, { color: [150, 80, 10], after: 2 });
   if (kind !== 'notice') {
     if (kind === 'all') { doc.addPage(); y = M; } else { y += 4; }
     text('Liste de courses', 16, { bold: true, after: 1 });
@@ -1168,20 +1210,21 @@ function cellCtx(ref) {
 const joinsRail = (L, c) => L.cells.some((o) => o !== c && o.type === 'coulissant' && Math.round(o.y) === Math.round(c.y) && Math.round(o.h) === Math.round(c.h)
   && (Math.abs(o.x + o.w - c.x) <= 60 || Math.abs(c.x + c.w - o.x) <= 60));
 function cellRules(L, c) {
-  const w = c.w, h = c.h, D = L.D, mm = (v) => `${R0(v).toLocaleString('fr-FR')} mm`;
+  const w = c.w, h = c.h, D = L.D, mm = (v) => dim(v);
+  const mini = (v) => `${dim(v)} minimum`, maxi = (v) => `${dim(v)} maximum`;
   return {
-    ouvert: '', porte: h < 150 || w < 150 ? `Case trop petite pour une porte (${mm(w)} × ${mm(h)}, il faut 150 mm minimum).` : '',
-    tiroir: h < 80 ? `Case trop basse pour un tiroir : ${mm(h)}, il faut 80 mm minimum.` : h > 450 ? `Case trop haute pour un tiroir : ${mm(h)}, 450 mm maximum. Ajoutez d’abord une étagère.` : w > 1000 ? `Case trop large pour un tiroir : ${mm(w)}, 1 000 mm maximum.` : '',
-    caisse: h < 140 ? `Case trop basse pour une caisse : ${mm(h)}, il faut 140 mm minimum.` : D < 250 ? `Meuble pas assez profond pour une caisse : ${mm(D)}, il faut 250 mm.` : '',
-    abattant: h < 200 ? `Case trop basse pour un abattant : ${mm(h)}, il faut 200 mm minimum.` : h > 800 ? `Case trop haute pour un abattant : ${mm(h)}, 800 mm maximum.` : '',
-    tringle: h < 900 ? `Il faut au moins 900 mm de haut pour une penderie : cette case fait ${mm(h)}. Fusionnez-la avec la case du dessus ou du dessous.` : D < 480 ? `Il faut au moins 480 mm de profondeur pour une penderie : le meuble fait ${mm(D)}.` : '',
-    shelfIn: h < 420 ? `Case trop basse pour une étagère intérieure : ${mm(h)}, il en faut 420.` : '',
-    drawerIn: h < 320 ? `Case trop basse pour un tiroir caché : ${mm(h)}, il en faut 320.` : D < 320 ? `Meuble pas assez profond pour un tiroir caché : ${mm(D)}, il en faut 320.` : '',
-    coulissant: (w < 700 && !joinsRail(L, c)) ? `Case trop étroite pour des portes coulissantes à elle seule : ${mm(w)}, il en faut 700. Mettez aussi la case voisine en coulissante : elles partageront alors un seul rail, et les portes couvriront les deux.` : h < 300 ? `Case trop basse pour des portes coulissantes : ${mm(h)}.` : '',
-    rainure: w < 400 ? `Case trop étroite pour des panneaux à rainures : ${mm(w)}, il en faut 400.` : h > 900 ? `Case trop haute pour des panneaux coulissants de 8 mm : ${mm(h)}, 900 mm maximum — ils gondoleraient dans la rainure.` : D < 200 ? `Meuble pas assez profond pour deux rainures : ${mm(D)}, il en faut 200.` : '',
+    ouvert: '', porte: h < 150 || w < 150 ? `Case trop petite pour une porte (${mm(w)} × ${mm(h)}, il faut ${mini(150)}).` : '',
+    tiroir: h < 80 ? `Case trop basse pour un tiroir : ${mm(h)}, il faut ${mini(80)}.` : h > 450 ? `Case trop haute pour un tiroir : ${mm(h)}, ${maxi(450)}. Ajoutez d’abord une étagère.` : w > 1000 ? `Case trop large pour un tiroir : ${mm(w)}, ${maxi(1000)}.` : '',
+    caisse: h < 140 ? `Case trop basse pour une caisse : ${mm(h)}, il faut ${mini(140)}.` : D < 250 ? `Meuble pas assez profond pour une caisse : ${mm(D)}, il faut ${dim(250)}.` : '',
+    abattant: h < 200 ? `Case trop basse pour un abattant : ${mm(h)}, il faut ${mini(200)}.` : h > 800 ? `Case trop haute pour un abattant : ${mm(h)}, ${maxi(800)}.` : '',
+    tringle: h < 900 ? `Il faut au moins ${dim(900)} de haut pour une penderie : cette case fait ${mm(h)}. Fusionnez-la avec la case du dessus ou du dessous.` : D < 480 ? `Il faut au moins ${dim(480)} de profondeur pour une penderie : le meuble fait ${mm(D)}.` : '',
+    shelfIn: h < 420 ? `Case trop basse pour une étagère intérieure : ${mm(h)}, il en faut ${dim(420)}.` : '',
+    drawerIn: h < 320 ? `Case trop basse pour un tiroir caché : ${mm(h)}, il en faut ${dim(320)}.` : D < 320 ? `Meuble pas assez profond pour un tiroir caché : ${mm(D)}, il en faut ${dim(320)}.` : '',
+    coulissant: (w < 700 && !joinsRail(L, c)) ? `Case trop étroite pour des portes coulissantes à elle seule : ${mm(w)}, il en faut ${dim(700)}. Mettez aussi la case voisine en coulissante : elles partageront alors un seul rail, et les portes couvriront les deux.` : h < 300 ? `Case trop basse pour des portes coulissantes : ${mm(h)}.` : '',
+    rainure: w < 400 ? `Case trop étroite pour des panneaux à rainures : ${mm(w)}, il en faut ${dim(400)}.` : h > 900 ? `Case trop haute pour des panneaux coulissants de 8 mm : ${mm(h)}, ${maxi(900)} — ils gondoleraient dans la rainure.` : D < 200 ? `Meuble pas assez profond pour deux rainures : ${mm(D)}, il en faut 200.` : '',
     split: h < 2 * 120 + 18 ? `Case trop basse pour être coupée en deux : ${mm(h)}.` : '',
-    bat2: w < 500 ? `Case trop étroite pour deux battants : ${mm(w)}, il en faut 500 (soit 250 par battant).` : '',
-    bat1: w > 1000 ? `Case trop large pour un seul battant : ${mm(w)}, 1 000 mm maximum — au-delà, la porte gondole et pèse trop sur les charnières. Coupez d’abord la colonne en deux.` : '',
+    bat2: w < 500 ? `Case trop étroite pour deux battants : ${mm(w)}, il en faut ${dim(500)} (soit ${dim(250)} par battant).` : '',
+    bat1: w > 1000 ? `Case trop large pour un seul battant : ${mm(w)}, ${maxi(1000)} — au-delà, la porte gondole et pèse trop sur les charnières. Coupez d’abord la colonne en deux.` : '',
   };
 }
 function openCell(ref) {
@@ -1204,7 +1247,7 @@ function doorSection(X, rules, c) {
   const side = X.o.charnieres === 'droite' ? 'R' : X.o.charnieres === 'gauche' ? 'L' : ((c.col < c.ncols / 2 || c.ncols === 1) ? 'L' : 'R');
   const leaf = Math.round((c.w - 6) / (two ? 2 : 1));
   const seg = (op, lab, on, no) => `<button type="button" class="cseg${on ? ' on' : ''}${no ? ' no' : ''}" data-op="${op}" aria-pressed="${on}">${lab}</button>`;
-  return `<p class="clab">Porte · ${two ? 2 : 1} battant${two ? 's' : ''} de ${leaf.toLocaleString('fr-FR')} mm</p>
+  return `<p class="clab">Porte · ${two ? 2 : 1} battant${two ? 's' : ''} de ${dim(leaf)}</p>
     <div class="csegs" role="group" aria-label="Nombre de battants">${seg('bat:1', 'Porte simple', !two, !!rules.bat1)}${seg('bat:2', 'Porte double', two, !!rules.bat2)}</div>
     ${two ? '' : `<div class="csegs" role="group" aria-label="Côté des charnières">${seg('hng:L', 'Charnières à gauche', side === 'L')}${seg('hng:R', 'Charnières à droite', side === 'R')}</div>`}`;
 }
@@ -1241,12 +1284,12 @@ function renderCell() {
     ${X.o.type === 'ouvert' ? '<p class="small muted">Case ouverte : rien à fermer. Choisissez une façade ci-dessus pour régler la porte, le tiroir ou l’abattant.</p>' : ''}`;
 
   const amenagement = `<p class="clab">Hauteur de la case</p>
-    <div class="chrow"><button type="button" class="cbtn${n > 1 ? '' : ' no'}" data-op="shorter" aria-label="Baisser de 2 cm">−</button><b class="chval">${R0(c.h).toLocaleString('fr-FR')} mm</b><button type="button" class="cbtn${n > 1 ? '' : ' no'}" data-op="taller" aria-label="Monter de 2 cm">+</button></div>
-    <p class="clab">Couper cette case · ${R0(c.w).toLocaleString('fr-FR')} mm de large</p>
+    <div class="chrow"><button type="button" class="cbtn${n > 1 ? '' : ' no'}" data-op="shorter" aria-label="Baisser de 2 cm">−</button><b class="chval">${dim(c.h)}</b><button type="button" class="cbtn${n > 1 ? '' : ' no'}" data-op="taller" aria-label="Monter de 2 cm">+</button></div>
+    <p class="clab">Couper cette case · ${dim(c.w)} de large</p>
     <div class="ctiles">${tile('split', !rules.split)}${tile('splitH', c.w >= 320 && X.np < 3)}${tile('mergeH', X.np > 1)}</div>
     <p class="clab">Réunir avec la case voisine</p>
     <div class="ctiles two">${tile('mergeUp', ri < n - 1)}${tile('mergeDown', ri > 0)}</div>
-    <p class="clab">Colonne ${ci + 1} sur ${nc} · ${R0(X.colW).toLocaleString('fr-FR')} mm de large</p>
+    <p class="clab">Colonne ${ci + 1} sur ${nc} · ${dim(X.colW)} de large</p>
     <div class="ctiles">${tile('colSplit', X.colW >= 380)}${tile('colMerge', nc > 1)}${tile('left', ci > 0)}${tile('right', ci < nc - 1)}</div>
     <p class="chsep">Dans la case${X.o.type === 'ouvert' ? '' : ' · derrière la façade'}</p>
     <div class="ctiles"><button type="button" data-op="tringle" class="wide${!rules.tringle || X.o.tringle ? '' : ' no'}" aria-pressed="${!!X.o.tringle}">${ICON(COPS.tringle[0], 24)}<span>Penderie · tringle pour les cintres</span></button></div>
@@ -1258,7 +1301,7 @@ function renderCell() {
 
   el.innerHTML = `<div class="cgrab" id="cellGrab" role="button" tabindex="0" aria-label="Agrandir ou réduire la feuille"></div>
     <div class="cbody">
-      <div class="chead"><div><b>Colonne ${ci + 1} · ${where}${X.np > 1 ? ` · partie ${(S.selCell.pi || 0) + 1} sur ${X.np}` : ''}</b><p class="mono muted small">${R0(c.w)} × ${R0(c.h)} mm${X.o.contenu ? ' · ' + String(X.o.contenu).replace(/[<>&]/g, '') : ''}</p></div><button type="button" class="btn primary sm" id="cellClose">Terminé</button></div>
+      <div class="chead"><div><b>Colonne ${ci + 1} · ${where}${X.np > 1 ? ` · partie ${(S.selCell.pi || 0) + 1} sur ${X.np}` : ''}</b><p class="mono muted small">${dimx(c.w, c.h)}${X.o.contenu ? ' · ' + String(X.o.contenu).replace(/[<>&]/g, '') : ''}</p></div><button type="button" class="btn primary sm" id="cellClose">Terminé</button></div>
       <div class="ctabs" role="tablist">${CELL_TABS.map(([id, nom]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${tab === id}">${nom}</button>`).join('')}</div>
       <p class="cmsg${S.cellMsg ? '' : ' empty'}" aria-live="polite">${S.cellMsg || ''}</p>
       ${tab === 'facade' ? facade : amenagement}
@@ -1330,7 +1373,7 @@ function cellOp(op) {
     cs[ref.ri].hauteur_mm = mine + d; cs[j].hauteur_mm = other - d;
   } else if (op === 'splitH') {
     if (np >= 3) return say('Une case se divise en deux ou trois, pas plus.');
-    if (c.w < 320) return say(`Case trop étroite pour être divisée : ${R0(c.w)} mm, il en faut 320.`);
+    if (c.w < 320) return say(`Case trop étroite pour être divisée : ${dim(c.w)}, il en faut ${dim(320)}.`);
     const list = parts ? parts.slice() : [{ type: k.type, contenu: k.contenu, tringle: !!k.tringle }];
     list.splice(ref.pi + 1 || 1, 0, { type: 'ouvert', contenu: '' });
     k.parts = list; delete k.tringle;
@@ -1341,7 +1384,7 @@ function cellOp(op) {
   } else if (op === 'colSplit') {
     const cols = X.m.colonnes; realWidths(X, L);
     const w = num(cols[ref.ci].largeur_mm), half = (w - L.divT) / 2;
-    if (half < 180) return say(`Colonne trop étroite pour être coupée en deux : ${R0(X.colW)} mm, il en faut 380.`);
+    if (half < 180) return say(`Colonne trop étroite pour être coupée en deux : ${dim(X.colW)}, il en faut ${dim(380)}.`);
     const H = cs.reduce((a, k) => a + num(k.hauteur_mm), 0) + (cs.length - 1) * T;
     cols[ref.ci].largeur_mm = half;
     cols.splice(ref.ci + 1, 0, { largeur_mm: half, cases: [{ hauteur_mm: H, type: 'ouvert', contenu: '' }] });
@@ -1393,7 +1436,7 @@ function elevationSVG(p) {
   const line = (x1, y1, x2, y2, cls) => out.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"${cls ? ` class="${cls}"` : ''}/>`);
   const rect = (x, y, w, h, cls) => out.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(0, w).toFixed(1)}" height="${Math.max(0, h).toFixed(1)}"${cls ? ` class="${cls}"` : ''}/>`);
   const txt = (x, y, t, cls) => out.push(`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}"${cls ? ` class="${cls}"` : ''}>${escH(t)}</text>`);
-  const mm = (v) => Math.round(v).toLocaleString('fr-FR');
+  const mm = (v) => unum(v);   // les chiffres du dessin suivent l'unité choisie ; l'unité est rappelée sous le dessin
   // a dimension line with a tick at each end, the way a drawing marks a size
   const dimH = (x1, x2, y, label) => {
     line(x1, y, x2, y, 'dim'); line(x1, y - 9, x1, y + 9, 'dim'); line(x2, y - 9, x2, y + 9, 'dim');
@@ -1433,7 +1476,7 @@ function elevationSVG(p) {
   dimV(Y(0), Y(totH), -74, mm(totH));
   dimH(0, X(totW), Y(0) + 78, mm(totW));
   const w = 1000 + ML + MR, h = totH * U + MT + MB;
-  return `<svg class="elev" viewBox="${-ML} ${-MT} ${w} ${h}" role="img" aria-label="Élévation cotée : ${mm(totW)} × ${mm(totH)} mm">${out.join('')}</svg>`;
+  return `<svg class="elev" viewBox="${-ML} ${-MT} ${w} ${h}" role="img" aria-label="Élévation cotée : ${dimx(totW, totH)}">${out.join('')}</svg>`;
 }
 /* The plan read as a product sheet: one row per fact, label left, value right, hairline between. It replaces
    a paragraph of prose that said less and could not be scanned. */
@@ -1444,7 +1487,7 @@ function renderSpecs(p, cu, Ls, wTot, hMax, dMax) {
   const shops = [...new Set(linesFor(S.active).map((l) => l.enseigne).filter(Boolean))].join(', ');
   const fin = (id) => finById(id).nom;
   const rows = [
-    ['Cotes hors tout', `${R0(wTot).toLocaleString('fr-FR')} × ${R0(hMax).toLocaleString('fr-FR')} × ${R0(dMax).toLocaleString('fr-FR')} mm`],
+    ['Cotes hors tout', dimx(wTot, hMax, dMax)],
     ['Fabrication', Ls.some((L) => L.caissons) ? 'Caissons du commerce' : 'Panneaux découpés aux cotes'],
     ['Structure', fin(cu.structure)],
     ['Façades', N.parts.some((x) => x.role === 'facade') ? fin(cu.facades) : '—'],
@@ -1468,13 +1511,13 @@ function renderWarn(p) {
   fix.forEach((f) => {
     const card = document.createElement('div'); card.className = 'fixcard';
     const need = [f.C && ['C', 'profondeur', f.C], f.B && ['B', 'hauteur', f.B], f.A && ['A', 'largeur', f.A]].filter(Boolean);
-    card.innerHTML = `<b>Pas de caisson tout fait dans la zone ${f.zone}</b><p>Le plus proche de vos cotes : <b>${escH(f.nom)}</b>. Il faudrait ${need.map(([k, l, v]) => `${l} <b>${Math.round(v).toLocaleString('fr-FR')} mm</b> (${k})`).join(' et ')}. En attendant, cette partie est prévue en panneaux découpés.</p>
+    card.innerHTML = `<b>Pas de caisson tout fait dans la zone ${f.zone}</b><p>Le plus proche de vos cotes : <b>${escH(f.nom)}</b>. Il faudrait ${need.map(([k, l, v]) => `${l} <b>${dim(v)}</b> (${k})`).join(' et ')}. En attendant, cette partie est prévue en panneaux découpés.</p>
       <div class="rowb"><button type="button" class="btn primary sm fixApply">Reprendre avec ces cotes</button><button type="button" class="btn ghost sm fixEdit">Revoir mes cotes</button></div>`;
     card.querySelector('.fixApply').onclick = () => { const z = S.zones[f.zone - 1]; if (!z) return; const m = zMan(z); if (f.A) { z.A = f.A; m.A = true; } if (f.B) { z.B = f.B; m.B = true; } if (f.C) { z.C = f.C; m.C = true; } toast('Cotes ajustées pour un caisson tout fait'); generate(); };
     card.querySelector('.fixEdit').onclick = () => { show(1); S.sel = f.zone - 1; renderZones(); drawCotes(); };
     el.appendChild(card);
   });
-  if (rest) { const t = document.createElement('div'); t.textContent = 'Attention : ' + rest; el.appendChild(t); }
+  if (rest) { const t = document.createElement('div'); t.textContent = 'Attention : ' + unmark(rest); el.appendChild(t); }
 }
 
 /* ================= design: the rules engine computes the three proposals on the phone ================= */
@@ -1499,7 +1542,7 @@ function generate() {
 }
 
 /* ================= notice: parts, hardware, steps (computed from the plan) ================= */
-const mmTxt = (...v) => v.map((x) => Math.round(x)).join(' × ') + ' mm';
+const mmTxt = (...v) => dimx(...v);
 function noticeFor(p, cu) {
   const multi = p.modules.length > 1, hwTot = {}, tools = new Set(['Mètre ruban', 'Crayon', 'Équerre de menuisier', 'Visseuse', 'Embout PZ2']);
   const steps = [], partsAll = [], mods = [];
@@ -1561,13 +1604,13 @@ function noticeFor(p, cu) {
         H('A', divs.length * 3);
         st({ title: 'Fixer les séparations', add: divs, explode: [0, 220, 0], hw: [['A', divs.length * 3]], tools: ['Foret bois 3 mm'], extra: legExtra(false),
           view: 'below', markers: divs.flatMap((d) => [50, D / 2, D - 56].map((zz) => ({ p: [d.xpos + L.divT / 2, L.legs, zz], c: 'A', d: [0, 1, 0] }))),
-          text: [`Tracez l’axe de chaque séparation sur le fond : ${divs.map((d) => `${d.code} à ${R0(d.xpos + L.divT / 2)} mm du bord gauche`).join(', ')}.`, 'Pré-percez 3 trous par séparation sur l’axe, à 50 mm de l’avant, au milieu et à 50 mm de l’arrière.', 'Posez chaque séparation et vissez par-dessous avec 3 vis A.'] });
+          text: [`Tracez l’axe de chaque séparation sur le fond : ${divs.map((d) => `${d.code} à ${dim(d.xpos + L.divT / 2)} du bord gauche`).join(', ')}.`, 'Pré-percez 3 trous par séparation sur l’axe, à 50 mm de l’avant, au milieu et à 50 mm de l’arrière.', 'Posez chaque séparation et vissez par-dessous avec 3 vis A.'] });
       }
       if (shel.length) {
         H('A', shel.length * 4);
         st({ title: 'Poser les étagères', add: shel, explode: [0, 0, 260], hw: [['A', shel.length * 4]], tools: ['Foret bois 3 mm', 'Niveau à bulle'], extra: legExtra(false),
           markers: shel.flatMap((o) => [[o.s.x - t, 1], [o.s.x + o.s.w + t, -1]].flatMap(([x, sx]) => [50, D - 76].map((zz) => ({ p: [x, o.s.y + t / 2, zz], c: 'A', d: [sx, 0, 0] })))),
-          text: [`Tracez la hauteur de chaque étagère sur les montants : ${shel.map((o) => `${o.code} à ${R0(o.s.y - L.y0)} mm au-dessus du fond`).join(', ')}.`, 'Pré-percez 2 trous de chaque côté, à 50 mm de l’avant et de l’arrière, au milieu de l’épaisseur de l’étagère.', 'Glissez chaque étagère et vissez avec 2 vis A de chaque côté.'] });
+          text: [`Tracez la hauteur de chaque étagère sur les montants : ${shel.map((o) => `${o.code} à ${dim(o.s.y - L.y0)} au-dessus du fond`).join(', ')}.`, 'Pré-percez 2 trous de chaque côté, à 50 mm de l’avant et de l’arrière, au milieu de l’épaisseur de l’étagère.', 'Glissez chaque étagère et vissez avec 2 vis A de chaque côté.'] });
       }
       const nC = Math.ceil(2 * (W + L.y1 - L.legs) / 150) + divs.length * 4; H('C', nC);
       st({ title: 'Poser le dos', add: [dos], explode: [0, 0, -240], view: 'back', hw: [['C', nC]], tools: ['Marteau'], extra: legExtra(false),
@@ -1601,7 +1644,7 @@ function noticeFor(p, cu) {
       H('A', ns * 4 + nd * 8); if (nd) { H('G', nd); H('B', nd * 4); }
       st({ title: 'Aménager l’intérieur', add: inns, explode: [0, 0, 300], hw: [['A', ns * 4 + nd * 8]].concat(nd ? [['G', nd], ['B', nd * 4]] : []), tools: ['Foret bois 3 mm'], extra: legExtra(false),
         markers: inns.flatMap((x) => [[x.o.x + 6, 1], [x.o.x + x.o.w - 6, -1]].map(([xx, sx]) => ({ p: [xx, x.o.y + (x.o.kind === 'shelf' ? t / 2 : x.o.h / 2), x.o.z + x.o.d / 2], c: 'A', d: [sx, 0, 0] }))),
-        text: [ns ? `Étagères intérieures : ${inns.filter((x) => x.o.kind === 'shelf').map((x) => `${x.code} à ${R0(x.o.y - L.y0)} mm au-dessus du fond`).join(', ')}. Vissez chacune avec 2 vis A de chaque côté.` : '',
+        text: [ns ? `Étagères intérieures : ${inns.filter((x) => x.o.kind === 'shelf').map((x) => `${x.code} à ${dim(x.o.y - L.y0)} au-dessus du fond`).join(', ')}. Vissez chacune avec 2 vis A de chaque côté.` : '',
           nd ? `Tiroirs cachés : ${inns.filter((x) => x.o.kind === 'drawer').map((x) => x.code).join(', ')}. Assemblez chaque caisson (fond, 2 côtés, arrière, façade) avec 2 vis A par angle, puis posez-le sur une paire de coulisses G vissées à ${R0(80)} mm du fond de la case.` : '',
           'Ces éléments restent derrière la façade : laissez 3 mm de jeu pour que la porte ferme sans frotter.'].filter(Boolean) });
     }
@@ -1609,7 +1652,7 @@ function noticeFor(p, cu) {
       H('A', vdv.length * 4);
       st({ title: 'Poser les séparations verticales', add: vdv, explode: [0, 0, 260], hw: [['A', vdv.length * 4]], tools: ['Foret bois 3 mm'], extra: legExtra(false),
         markers: vdv.flatMap((o) => [[o.v.y + 20, 1], [o.v.y + o.v.h - 20, -1]].flatMap(([yy, sy]) => [60, D - 86].map((zz) => ({ p: [o.v.x + t / 2, yy, zz], c: 'A', d: [0, sy, 0] })))),
-        text: [`Ces séparations divisent une case dans sa largeur : ${vdv.map((o) => `${o.code} à ${R0(o.v.x)} mm du bord gauche, sur ${R0(o.v.h)} mm de haut`).join(', ')}.`,
+        text: [`Ces séparations divisent une case dans sa largeur : ${vdv.map((o) => `${o.code} à ${dim(o.v.x)} du bord gauche, sur ${dim(o.v.h)} de haut`).join(', ')}.`,
           'Pré-percez 2 trous en haut et 2 en bas de chaque séparation, à 60 mm de l’avant et de l’arrière.',
           `Vissez chacune avec 4 vis A${L.caissons ? ', dans le fond et sous l’étagère du caisson' : ', dans l’étagère du dessous et celle du dessus'}.`] });
     }
@@ -1692,16 +1735,16 @@ function noticeFor(p, cu) {
       H('T', rods.length); H('B', rods.length * 4);
       st({ title: 'Poser les tringles', hw: [['T', rods.length], ['B', rods.length * 4]], tools: ['Scie à métaux', 'Foret bois 3 mm'], extra: legExtra(false),
         markers: rods.flatMap((c) => [c.x + 6, c.x + c.w - 6].map((x) => ({ p: [x, c.y + c.h - 60, D / 2], c: 'T' }))),
-        text: [`Recoupez chaque tringle T à la scie à métaux : ${rods.map((c) => `${R0(c.w - 4)} mm`).join(', ')}.`,
-          `Vissez les supports sur les montants, à 60 mm sous le haut de la case et à ${R0(D / 2)} mm du fond, avec 2 vis B chacun.`, 'Posez la tringle dans ses supports, puis vérifiez le niveau.'] });
+        text: [`Recoupez chaque tringle T à la scie à métaux : ${rods.map((c) => dim(c.w - 4)).join(', ')}.`,
+          `Vissez les supports sur les montants, à 60 mm sous le haut de la case et à ${dim(D / 2)} du fond, avec 2 vis B chacun.`, 'Posez la tringle dans ses supports, puis vérifiez le niveau.'] });
     }
     const pcs = L.details.filter((d) => d.type === 'passe_cable'), aer = L.details.filter((d) => d.type === 'aeration');
     if (pcs.length || aer.length) {
       H('J', pcs.length);
       st({ title: 'Passe-câbles et aérations', view: pcs.some((d) => d.face === 'arriere') || aer.length ? 'back' : 'front', hw: [['J', pcs.length]], tools: ['Perceuse', 'Scie cloche Ø 60 mm'].concat(aer.length ? ['Scie sauteuse'] : []), extra: legExtra(false),
         markers: pcs.map((d) => ({ p: d.face === 'plateau' ? [d.x, L.H, d.y] : [d.x, d.y, 0], c: 'J' })).concat(aer.map((d) => ({ p: [d.x, d.y, 0], c: '≡' }))),
-        text: pcs.map((d) => d.face === 'plateau' ? `Plateau : percez Ø ${d.dia} mm à la scie cloche, centre à ${R0(d.x)} mm du bord gauche et ${R0(d.y)} mm du bord arrière. Emboîtez le passe-câble J.` : `Dos : percez Ø ${d.dia} mm à la scie cloche, centre à ${R0(d.x)} mm du bord gauche et ${R0(d.y)} mm du bas du meuble. Emboîtez le passe-câble J.`)
-          .concat(aer.map((d) => `Aération : découpez des fentes sur ${R0(d.w)} × ${R0(d.h)} mm dans le dos, centrées à ${R0(d.x)} mm du bord gauche et ${R0(d.y)} mm du bas (perçages Ø 10 mm en ligne, ou scie sauteuse).`)) });
+        text: pcs.map((d) => d.face === 'plateau' ? `Plateau : percez Ø ${d.dia} mm à la scie cloche, centre à ${dim(d.x)} du bord gauche et ${dim(d.y)} du bord arrière. Emboîtez le passe-câble J.` : `Dos : percez Ø ${d.dia} mm à la scie cloche, centre à ${R0(d.x)} mm du bord gauche et ${R0(d.y)} mm du bas du meuble. Emboîtez le passe-câble J.`)
+          .concat(aer.map((d) => `Aération : découpez des fentes sur ${dimx(d.w, d.h)} dans le dos, centrées à ${dim(d.x)} du bord gauche et ${dim(d.y)} du bas (perçages Ø 10 mm en ligne, ou scie sauteuse).`)) });
     }
     mods.push(mod); partsAll.push(...parts);
     const fins = new Map(); [['structure', 'structure'], ['plateau', 'plateau'], ['facades', 'façades']].forEach(([k, lab]) => { if (!fins.has(cu[k])) fins.set(cu[k], []); fins.get(cu[k]).push(lab); });
@@ -1710,7 +1753,7 @@ function noticeFor(p, cu) {
     H('K', 2);
     st({ title: 'Mettre en place et fixer au mur', view: 'back', hw: [['K', 2]], tools: ['Niveau à bulle', 'Perceuse', 'Foret adapté au mur 6 mm', 'Chevilles adaptées au mur'], extra: legExtra(false),
       markers: [[W * .2, L.y1 - 30, 0], [W * .8, L.y1 - 30, 0]].map((p_) => ({ p: p_, c: 'K' })),
-      text: [L.raised ? `Tracez au mur la ligne du dessous du meuble à ${R0(num(z.D))} mm du sol, au niveau.` : `Placez le meuble et vérifiez le niveau${hidden ? ' : réglez les vérins' : ''}.`, 'Vissez 2 fixations anti-basculement K en haut du dos, à 20 % et 80 % de la largeur, puis fixez-les au mur avec des chevilles adaptées (placo, brique ou béton).',
+      text: [L.raised ? `Tracez au mur la ligne du dessous du meuble à ${dim(num(z.D))} du sol, au niveau.` : `Placez le meuble et vérifiez le niveau${hidden ? ' : réglez les vérins' : ''}.`, 'Vissez 2 fixations anti-basculement K en haut du dos, à 20 % et 80 % de la largeur, puis fixez-les au mur avec des chevilles adaptées (placo, brique ou béton).',
         feet.hidden && robotWanted() ? 'Attention : avec des pieds cachés, le robot aspirateur ne passera plus sous le meuble.' : ''].filter(Boolean) });
   });
   if (multi) steps.push({ mod: null, title: 'Assembler les modules', show: [], news: [], markers: [], hw: [], tools: [], extra: [], text: ['Placez les modules à leur emplacement, dans l’ordre des zones dessinées sur la photo.', 'Contrôlez l’alignement des façades et des plateaux, puis serrez les fixations murales.'] });
@@ -1772,7 +1815,7 @@ function materialLines(p, cu, N, mg) {
   const tops = new Map();
   by('plateau').forEach((x) => { const [, , , w, th, d] = x.box, b = boardFor(cu.plateau, th);
     const strips = Math.max(1, Math.floor(b.l / Math.max(1, d))), pieces = Math.ceil(w / b.L) * Math.max(1, Math.ceil(d / b.l));
-    const g = tops.get(b.nom) || { b, n: 0, cuts: [] }; g.n += Math.ceil(pieces / strips); g.cuts.push(`${R0(w)} × ${R0(d)} mm`); tops.set(b.nom, g); });
+    const g = tops.get(b.nom) || { b, n: 0, cuts: [] }; g.n += Math.ceil(pieces / strips); g.cuts.push(dimx(w, d)); tops.set(b.nom, g); });
   tops.forEach(({ b, ...g }) => out.push({ qte: g.n, article: b.nom, enseigne: mg, recherche: b.rech, detail: `plateau recoupé à ${g.cuts.join(', ')}`, prix: g.n * b.prix }));
   const crates = by('caisse').length;
   if (crates) out.push({ qte: crates, article: 'Caisse en bois de pin, type caisse à vin', enseigne: mg, recherche: 'caisse bois pin rangement', detail: 'si vous n’en avez pas déjà', prix: crates * 12 });
@@ -1831,10 +1874,12 @@ function renderResult() {
   const Ls = p.modules.map((m, mi) => layoutModule(m, zoneFor(m, mi)));
   const wTot = Ls.reduce((a, L) => a + L.W, 0), hMax = Math.max(...Ls.map((L) => L.H)), dMax = Math.max(...Ls.map((L) => L.D));
   $('#pDims').innerHTML = [['Largeur', wTot, DIM_ICO.w], ['Hauteur', hMax, DIM_ICO.h], ['Profondeur', dMax, DIM_ICO.d]]
-    .map(([k, v, ico]) => `<div><span class="dlab">${k}${ico}</span><b>${R0(v).toLocaleString('fr-FR')}<i>mm</i></b></div>`).join('');
+    .map(([k, v, ico]) => `<div><span class="dlab">${k}${ico}</span><b>${unum(v)}<i>${UNIT}</i></b></div>`).join('');
   $('#pElev').innerHTML = elevationSVG(p);
+  $('#elevUnit').innerHTML = unitSeg();
+  $('#elevCap').textContent = `Cotes en ${UNIT === 'cm' ? 'centimètres' : 'millimètres'}, hors tout. Les cotes sous le dessin sont la largeur de chaque colonne, celles à gauche la hauteur de chaque niveau.`;
   renderSpecs(p, S.custom[S.active] || {}, Ls, wTot, hMax, dMax);
-  $('#pShops').textContent = `${[...new Set(linesFor(S.active).map((l) => l.enseigne).filter(Boolean))].join(' + ')} · ${Ls.some((L) => L.caissons) ? 'caissons du commerce' : 'panneaux sur mesure'} · ${Ls.map((L) => `${R0(L.W)} × ${R0(L.H)} × ${R0(L.D)} mm`).join(', ')}`;
+  $('#pShops').textContent = `${[...new Set(linesFor(S.active).map((l) => l.enseigne).filter(Boolean))].join(' + ')} · ${Ls.some((L) => L.caissons) ? 'caissons du commerce' : 'panneaux sur mesure'} · ${Ls.map((L) => dimx(L.W, L.H, L.D)).join(', ')}`;
   renderSteps(p, Ls);
   const det = Ls.flatMap((L) => L.details).map((x) => x.type === 'passe_cable' ? `passe-câble Ø ${x.dia} mm (${x.face === 'plateau' ? 'plateau' : 'dos'})` : x.type === 'aeration' ? 'aération à l’arrière' : 'fixation anti-basculement');
   $('#pDetails').hidden = !det.length; $('#pDetails').textContent = det.length ? 'Prévu sur le meuble : ' + [...new Set(det)].join(', ') + '.' : '';
@@ -3020,8 +3065,8 @@ function gripInfo(o, axis, v, note) {
   el.hidden = false; el.classList.toggle('over', over > 0);
   el.innerHTML = '';
   const top = document.createElement('b');
-  top.textContent = `${axis === 'w' ? 'Largeur' : 'Hauteur'} ${fm(v)} mm`
-    + (max ? (over > 0 ? ` · dépasse la zone de ${fm(over)} mm` : ` · zone ${fm(max)} mm`) : '');
+  top.textContent = `${axis === 'w' ? 'Largeur' : 'Hauteur'} ${dim(v)}`
+    + (max ? (over > 0 ? ` · dépasse la zone de ${dim(over)}` : ` · zone ${dim(max)}`) : '');
   el.appendChild(top);
   if (note) { const sub = document.createElement('small'); sub.textContent = note; el.appendChild(sub); }
 }
@@ -3405,7 +3450,7 @@ renderZones();
 show(-1);
 /* The build the phone is actually running, printed on the home screen. Three rounds were spent wondering
    whether a change had arrived at all; now the answer is on screen. */
-const BUILD = 'coteo-v6';
+const BUILD = 'coteo-v7';
 (() => { const t = $('#buildTag'); if (t) t.textContent = BUILD; })();
 // the first screen is ready: let the launch mark fade out rather than cut
 requestAnimationFrame(() => requestAnimationFrame(() => {

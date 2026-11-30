@@ -2,6 +2,9 @@
    Turns a project type, the things to store and the measured zones into three furniture plans
    (Économique, Équilibrée, Optimale). Pure rules, no network: the same input always gives the same plans.
    Plans use the app's format: modules → colonnes (left to right) → cases (bottom to top), all in mm. */
+/* Une cote de meuble ecrite dans un texte est marquee ⟨1590⟩ plutot que formatee : l'application la
+   rend en millimetres ou en centimetres au moment de l'afficher. */
+const MM = (v) => '\u27e8' + Math.round(v) + '\u27e9';
 (function (root) {
 'use strict';
 const T = 18; // panel thickness
@@ -192,7 +195,9 @@ function caissonNeeds(ctx, spec, vi) {
   });
   if (!opts.length) return null;
   opts.sort((a, b) => a.cost - b.cost);
-  const o = opts[0], mm = (v) => Math.round(v).toLocaleString('fr-FR') + ' mm';
+  // Les cotes des notes sont marquees, pas formatees : l'appli les ecrit en mm ou en cm au moment de
+  // les afficher, selon l'unite choisie. Un texte fige garderait l'unite du jour ou il a ete calcule.
+  const o = opts[0], mm = (v) => MM(v);
   const parts = [];
   if (o.dC) parts.push(`une profondeur d’au moins ${mm(o.needC)} (vous avez ${mm(spec.Cmax)})`);
   if (o.dB) parts.push(`une hauteur d’au moins ${mm(o.needB)} (vous avez ${mm(spec.Hmax)})`);
@@ -311,7 +316,7 @@ function buildVariant(ctx, vi) {
     const maxH = Math.max(0, ...cols.map((c) => c.Hin)), maxW = Math.max(0, ...cols.map((c) => c.inner));
     const by = new Map();
     unplaced.forEach((s) => { const k = s.it.nom; const g = by.get(k) || { n: 0, s }; g.n++; by.set(k, g); });
-    const mm = (v) => Math.round(v).toLocaleString('fr-FR') + ' mm';
+    const mm = (v) => MM(v);
     by.forEach(({ n, s }, nom) => {
       const what = (n > 1 ? n + ' × ' : '') + nom.toLowerCase();
       const hNeed = s.hMin || s.h;
@@ -322,9 +327,9 @@ function buildVariant(ctx, vi) {
   }
   const tooDeep = new Map();
   mods.forEach((m) => m._slots.forEach((s) => { if (s.d > m.profondeur_mm) tooDeep.set(s.it.nom, [s.d, m.profondeur_mm]); }));
-  tooDeep.forEach(([need, have], nom) => notes.push(`${nom} : il faut environ ${need} mm de profondeur, le meuble fait ${have} mm.`));
+  tooDeep.forEach(([need, have], nom) => notes.push(`${nom} : il faut environ ${MM(need)} de profondeur, le meuble fait ${MM(have)}.`));
   const left = new Map(); mods.forEach((m) => { if (m._leftover >= 60) left.set(m.zone, (left.get(m.zone) || 0) + m._leftover); });
-  left.forEach((mm, zone) => { if (mm >= 100) notes.push(`Zone ${zone} : il reste ${mm} mm de large à côté des caissons, à combler avec une étagère sur mesure ou une joue de finition.`); });
+  left.forEach((mm, zone) => { if (mm >= 100) notes.push(`Zone ${zone} : il reste ${MM(mm)} de large à côté des caissons, à combler avec une étagère sur mesure ou une joue de finition.`); });
   if (ctx.robot && mods.some((m) => !m._raised && m.pieds_mm < 100)) notes.push('Le robot aspirateur ne passera pas sous les éléments posés directement au sol.');
   const anyPanels = mods.some((m) => m.fabrication === 'panneaux');
   if (anyPanels && ctx.level === 'debutant') notes.push('Faites faire les découpes en magasin : elles sont comptées dans la liste de courses.');
