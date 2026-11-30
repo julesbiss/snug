@@ -831,3 +831,70 @@ body.celledit .coach{display:none}
 .obsadd{display:flex;flex-wrap:wrap;gap:6px}
 .obsadd .btn{font-size:12.5px;padding:0 11px;min-height:34px}
 .obsadd .btn.on{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
+
+/* ================= le verre =================
+   Une seule matière, posée sur tout ce qui flotte au-dessus d'autre chose : la barre du bas, la barre
+   d'onglets, la feuille de la case, les pastilles posées sur la 3D. Trois ingrédients, et c'est tout :
+   le fond est flouté et un peu saturé — ce qui passe derrière donne sa couleur au verre ; un filet
+   lumineux court sur l'arête du haut, comme la tranche d'une vitre ; et l'ombre est portée loin et douce,
+   pour que la surface ait l'air de flotter plutôt que d'être collée.
+   Sur fond blanc le verre ne se voit presque pas : c'est voulu. Il n'apparaît que là où il y a quelque
+   chose derrière — le meuble, la photo, le texte qui défile. Partout ailleurs, l'appli reste du papier. */
+:root{
+  --glass:rgba(255,255,255,.62);
+  --glass-line:rgba(255,255,255,.55);
+  --glass-edge:inset 0 1px 0 rgba(255,255,255,.85), inset 0 -1px 0 rgba(17,54,62,.05);
+  --glass-cast:0 10px 34px rgba(17,54,62,.13), 0 2px 8px rgba(17,54,62,.07);
+  --glass-blur:blur(26px) saturate(1.7);
+}
+.glassy{background:var(--glass);border:1px solid var(--glass-line);
+  box-shadow:var(--glass-edge), var(--glass-cast);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+
+/* La barre du bas : du verre, pas un dégradé blanc. Le contenu passe dessous et on le voit passer. */
+.bar{background:var(--glass);border-top:1px solid var(--glass-line);
+  box-shadow:var(--glass-edge), 0 -10px 34px rgba(17,54,62,.10);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  padding-top:12px}
+/* Le bouton « Retour » est posé SUR le verre : son arête doit rester visible, sinon il n'a plus de bord. */
+.bar .btn.ghost{background:rgba(255,255,255,.62);border:1px solid rgba(17,54,62,.16);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.tabbar{background:var(--glass);border-top:1px solid var(--glass-line);
+  box-shadow:var(--glass-edge), 0 -10px 34px rgba(17,54,62,.10);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+
+/* La feuille de la case : elle couvre le meuble, donc on doit continuer à le deviner derrière. */
+.celldock{background:rgba(255,255,255,.80);border-top:1px solid var(--glass-line);
+  border-radius:26px 26px 0 0;
+  box-shadow:var(--glass-edge), 0 -14px 44px rgba(17,54,62,.17);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+
+/* Les pastilles posées sur la 3D, et les deux bulles qui parlent par-dessus. */
+.ibtn.glass,.seg.glass,.editbtn,.grip.sep,.stagehint,.pricechip,.realbtn[aria-pressed="true"]{
+  background:var(--glass);border-color:var(--glass-line);
+  box-shadow:var(--glass-edge), var(--glass-cast);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+.seg.glass{box-shadow:none;border:none;background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.stagehint{padding:7px 13px;border:1px solid rgba(17,54,62,.10)}
+.ibtn.glass,.grip.sep,.pricechip,.editbtn{border-color:rgba(17,54,62,.12)}
+.grip{box-shadow:var(--glass-edge), var(--glass-cast)}
+.coach,.gripinfo{background:rgba(17,54,62,.76);border:1px solid rgba(255,255,255,.14);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18), 0 14px 38px rgba(17,54,62,.30);
+  -webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5)}
+.coach{border-radius:18px}
+
+/* Le verre ne tient que s'il a quelque chose à flouter : sans le support du navigateur, on retombe sur
+   des surfaces franches plutôt que sur une transparence qui laisse tout passer. */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .bar,.tabbar,.celldock,.ibtn.glass,.editbtn,.grip.sep,.stagehint,.pricechip,.glassy{background:rgba(255,255,255,.97)}
+  .coach,.gripinfo{background:var(--ink)}
+}
+
+/* Le halo de la marque sur l'accueil : les deux mêmes couleurs que l'écran de lancement, posées très
+   diluées derrière le titre. C'est ce qui relie le lancement à la première page, et ça donne au verre de
+   la barre du bas quelque chose à prendre quand on fait défiler. */
+.hero3{position:relative;isolation:isolate}
+.hero3::before{content:"";position:absolute;left:50%;top:-90px;width:min(820px,160vw);height:330px;
+  transform:translateX(-50%);z-index:-1;pointer-events:none;filter:blur(8px);
+  background:radial-gradient(58% 62% at 26% 42%,rgba(250,72,0,.14),rgba(250,72,0,0) 70%),
+             radial-gradient(52% 58% at 80% 24%,rgba(54,112,114,.13),rgba(54,112,114,0) 72%)}
