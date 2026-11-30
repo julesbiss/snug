@@ -388,6 +388,51 @@ function zonePt(P, s, t, c) {
   return [P.W / 2 + P.f * X / Z, P.H / 2 + P.f * Y / Z];
 }
 function zone3(P, s, t, c) { return [0, 1, 2].map((i) => P.o[i] + s * P.r1[i] + t * P.ratio * P.r2[i] - c * P.r3[i]); }
+/* ================= les obstacles du mur =================
+   Un radiateur, une prise, un tuyau, une plinthe : ce qui est sur le mur decide de ce qu'on peut y poser.
+   On les marque sur la photo, dans le repere de la zone elle-meme : un rectangle en (s, t), s de gauche a
+   droite, t du haut vers le bas, comme les quatre coins de la zone. Les millimetres en decoulent, puisque
+   la zone, elle, est cotee. */
+const OBS = [
+  ['radiateur', 'Radiateur', 120, 'Le meuble ne peut ni le couvrir ni passer devant : il faut le contourner ou passer au-dessus.'],
+  ['tuyau', 'Tuyau', 60, 'Une saignee dans le dos suffit s\'il est fin ; sinon le meuble le contourne.'],
+  ['appui', 'Appui de fenêtre', 40, 'Le meuble s\'arrete dessous, ou le contourne.'],
+  ['prise', 'Prise ou interrupteur', 25, 'Rien a contourner : un passe-cable dans le dos, en face.'],
+  ['plinthe', 'Plinthe', 20, 'Une decoupe dans le bas du dos et des cotes, pour que le meuble touche le mur.'],
+  ['autre', 'Autre', 50, ''],
+];
+const obsDef = (k) => OBS.find((o) => o[0] === k) || OBS[OBS.length - 1];
+// Le rectangle marque, en millimetres de la zone : x depuis le bord gauche, y depuis le sol.
+function obsMM(z, o) {
+  const A = pos(z.A) || 1000, B = pos(z.B) || 600;
+  const s0 = Math.min(o.s0, o.s1), s1 = Math.max(o.s0, o.s1), t0 = Math.min(o.t0, o.t1), t1 = Math.max(o.t0, o.t1);
+  return { x: s0 * A, w: Math.max(1, (s1 - s0) * A), y: (1 - t1) * B, h: Math.max(1, (t1 - t0) * B), d: Math.max(0, num(o.d)) };
+}
+/* L'inverse de la projection : un point de la photo, ou en est-il sur le mur ? Les quatre coins de la zone
+   forment une homographie du carre unite ; on l'inverse une fois, et chaque point se relit en (s, t). */
+function quadInv(q) {
+  const [x0, y0] = q[0], [x1, y1] = q[1], [x2, y2] = q[2], [x3, y3] = q[3];
+  const dx1 = x1 - x2, dx2 = x3 - x2, sx = x0 - x1 + x2 - x3;
+  const dy1 = y1 - y2, dy2 = y3 - y2, sy = y0 - y1 + y2 - y3;
+  let a, b, c, d, e, f, g, h;
+  const den = dx1 * dy2 - dx2 * dy1;
+  if (Math.abs(sx) < 1e-9 && Math.abs(sy) < 1e-9) { g = 0; h = 0; a = x1 - x0; b = x3 - x0; d = y1 - y0; e = y3 - y0; }
+  else if (Math.abs(den) < 1e-9) return null;
+  else { g = (sx * dy2 - dx2 * sy) / den; h = (dx1 * sy - sx * dy1) / den; a = x1 - x0 + g * x1; b = x3 - x0 + h * x3; d = y1 - y0 + g * y1; e = y3 - y0 + h * y3; }
+  c = x0; f = y0;
+  const A = [[a, b, c], [d, e, f], [g, h, 1]];
+  const det = A[0][0] * (A[1][1] - A[1][2] * A[2][1]) - A[0][1] * (A[1][0] - A[1][2] * A[2][0]) + A[0][2] * (A[1][0] * A[2][1] - A[1][1] * A[2][0]);
+  if (!isFinite(det) || Math.abs(det) < 1e-12) return null;
+  const I = [
+    [(A[1][1] - A[1][2] * A[2][1]) / det, -(A[0][1] - A[0][2] * A[2][1]) / det, (A[0][1] * A[1][2] - A[0][2] * A[1][1]) / det],
+    [-(A[1][0] - A[1][2] * A[2][0]) / det, (A[0][0] - A[0][2] * A[2][0]) / det, -(A[0][0] * A[1][2] - A[0][2] * A[1][0]) / det],
+    [(A[1][0] * A[2][1] - A[1][1] * A[2][0]) / det, -(A[0][0] * A[2][1] - A[0][1] * A[2][0]) / det, (A[0][0] * A[1][1] - A[0][1] * A[1][0]) / det]];
+  return (px, py) => {
+    const w = I[2][0] * px + I[2][1] * py + I[2][2];
+    if (!w) return null;
+    return [clamp((I[0][0] * px + I[0][1] * py + I[0][2]) / w, 0, 1), clamp((I[1][0] * px + I[1][1] * py + I[1][2]) / w, 0, 1)];
+  };
+}
 // one typed measure is enough: the others follow from the photo (and stay editable)
 function zoneAuto(z) {
   const cv = $('#cv1'), P = zonePose(z, cv.width, cv.height), m = zMan(z), dr = zDepth(z);
@@ -442,6 +487,15 @@ function drawZonesOn(g, W, H, zones, sel, full, k) {
       g.beginPath(); g.arc(hp[0], hp[1], 11 * k, 0, Math.PI * 2); g.fillStyle = GOLD; g.fill(); g.strokeStyle = '#17130C'; g.lineWidth = 2 * k;
       const ux = hp[0] - bk[hj][0], uy = hp[1] - bk[hj][1], ul = Math.hypot(ux, uy) || 1, ax = ux / ul * 5 * k, ay = uy / ul * 5 * k;
       g.beginPath(); g.moveTo(hp[0] - ax, hp[1] - ay); g.lineTo(hp[0] + ax, hp[1] + ay); g.moveTo(hp[0] + ax - ay * .7 - ax * .6, hp[1] + ay + ax * .7 - ay * .6); g.lineTo(hp[0] + ax, hp[1] + ay); g.lineTo(hp[0] + ax + ay * .7 - ax * .6, hp[1] + ay - ax * .7 - ay * .6); g.stroke();
+      // Les obstacles marques sur ce mur : poses a plat sur la face avant de la zone, hachures.
+      (z.obs || []).forEach((ob) => {
+        const s0 = Math.min(ob.s0, ob.s1), s1 = Math.max(ob.s0, ob.s1), t0 = Math.min(ob.t0, ob.t1), t1 = Math.max(ob.t0, ob.t1);
+        const pts = [[s0, t0], [s1, t0], [s1, t1], [s0, t1]].map(([a, b]) => zonePt(P, a, b, 0));
+        path(pts); g.fillStyle = 'rgba(17,54,62,.42)'; g.fill(); g.strokeStyle = '#11363E'; g.lineWidth = 2 * k; g.stroke();
+        const cx = (pts[0][0] + pts[2][0]) / 2, cy = (pts[0][1] + pts[2][1]) / 2;
+        g.font = `700 ${Math.round(11 * k)}px "Geist", system-ui, sans-serif`; g.fillStyle = '#FFFFFF'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(obsDef(ob.kind)[1].split(' ')[0], cx, cy);
+      });
       // measures: A under the front, B beside it, C along the depth
       const lbl = (key) => `${key}  ${!m[key] && pos(z[key]) ? '≈ ' : ''}${fmtMM(z[key])}`, mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
       const pa = mid(fr[3], fr[2]), pb = mid(fr[1], fr[2]), oj = hj === 3 ? 2 : hj === 2 ? 3 : hj === 0 ? 1 : 0, pc = mid(bk[oj], fr[oj]);
@@ -466,6 +520,14 @@ function drawZonesOn(g, W, H, zones, sel, full, k) {
 function drawCotes() {
   const cv = $('#cv1'); const g = drawPhoto(cv); const W = cv.width, H = cv.height, k = W / Math.max(200, cv.clientWidth || 360);
   S.zoneLabels = drawZonesOn(g, W, H, S.zones, S.sel, false, k) || [];
+  const r = S.obsRect, zz = S.zones[S.sel];
+  if (r && zz) {
+    const P = zonePose(zz, W, H);
+    const s0 = Math.min(r.s0, r.s1), s1 = Math.max(r.s0, r.s1), t0 = Math.min(r.t0, r.t1), t1 = Math.max(r.t0, r.t1);
+    const pts = [[s0, t0], [s1, t0], [s1, t1], [s0, t1]].map(([a, b]) => zonePt(P, a, b, 0));
+    g.save(); g.beginPath(); pts.forEach(([a, b], j) => (j ? g.lineTo(a, b) : g.moveTo(a, b))); g.closePath();
+    g.fillStyle = 'rgba(17,54,62,.30)'; g.fill(); g.strokeStyle = '#11363E'; g.lineWidth = 2 * k; g.setLineDash([7 * k, 5 * k]); g.stroke(); g.restore();
+  }
   const d = S.drawRect;
   if (d) { g.save(); g.fillStyle = 'rgba(250,72,0,.14)'; g.strokeStyle = '#FA4800'; g.lineWidth = 2 * k; g.setLineDash([7 * k, 5 * k]); const x = Math.min(d.x0, d.x1) * W, y = Math.min(d.y0, d.y1) * H, w = Math.abs(d.x1 - d.x0) * W, h = Math.abs(d.y1 - d.y0) * H; g.fillRect(x, y, w, h); g.strokeRect(x, y, w, h); g.restore(); }
   const lp = S.loupe;
@@ -514,7 +576,19 @@ function setDrawing(on) {
   }
   // the page scrolls normally, except when drawing or when the finger lands on a zone
   cv.addEventListener('touchstart', (e) => { const t = e.touches[0]; if (S.drawing || (t && hitTest(t.clientX, t.clientY))) e.preventDefault(); }, { passive: false });
+  // Le repere de la zone selectionnee, pour relire un point de la photo en (s, t) sur le mur.
+  const zoneInv = () => {
+    const z = S.zones[S.sel]; if (!z) return null;
+    const P = zonePose(z, cv.width, cv.height);
+    return quadInv([[0, 0], [1, 0], [1, 1], [0, 1]].map(([a, b]) => zonePt(P, a, b, 0)));
+  };
   cv.addEventListener('pointerdown', (e) => {
+    if (S.obsDraw) {
+      const inv = zoneInv(); if (!inv) return;
+      const p = pt(e.clientX, e.clientY), st = inv(p.x * cv.width, p.y * cv.height); if (!st) return;
+      act = { h: { type: 'obs' } }; S.obsRect = { s0: st[0], t0: st[1], s1: st[0], t1: st[1] };
+      cv.setPointerCapture(e.pointerId); e.preventDefault(); return;
+    }
     if (S.drawing) { const p = pt(e.clientX, e.clientY); act = { h: { type: 'draw' } }; S.drawRect = { x0: p.x, y0: p.y, x1: p.x, y1: p.y }; cv.setPointerCapture(e.pointerId); return; }
     const h = hitTest(e.clientX, e.clientY); if (!h) return;
     if (h.type === 'label') { act = { h, x0: e.clientX, y0: e.clientY }; return; }
@@ -526,6 +600,8 @@ function setDrawing(on) {
   });
   cv.addEventListener('pointermove', (e) => {
     if (!act || act.h.type === 'label') return; const p = pt(e.clientX, e.clientY);
+    if (act.h.type === 'obs') { const inv = zoneInv(); const st = inv && inv(p.x * cv.width, p.y * cv.height);
+      if (st) { S.obsRect.s1 = st[0]; S.obsRect.t1 = st[1]; } queueDraw(); return; }
     if (act.h.type === 'draw') { S.drawRect.x1 = p.x; S.drawRect.y1 = p.y; queueDraw(); return; }
     const z = S.zones[act.h.i], dx = p.x - act.start.x, dy = p.y - act.start.y;
     if (act.h.type === 'move') {
@@ -547,6 +623,19 @@ function setDrawing(on) {
   });
   const end = (e) => {
     if (!act) return; const a = act; act = null; S.loupe = null;
+    if (a.h.type === 'obs') {
+      const r = S.obsRect; S.obsRect = null;
+      const z = S.zones[S.sel];
+      if (e.type === 'pointerup' && r && z && Math.abs(r.s1 - r.s0) > .012 && Math.abs(r.t1 - r.t0) > .012) {
+        const kind = S.obsKind || 'radiateur';
+        z.obs = z.obs || [];
+        z.obs.push({ kind, s0: r.s0, t0: r.t0, s1: r.s1, t1: r.t1, d: obsDef(kind)[2] });
+        S.obsDraw = false; S.obsKind = null; renderZones(); drawCotes();
+        toast(`${obsDef(kind)[1]} marqué · vérifiez sa saillie`); return;
+      }
+      drawCotes(); if (e.type === 'pointerup') toast('Glissez le doigt en diagonale pour entourer l’obstacle, dans la zone');
+      return;
+    }
     if (a.h.type === 'draw') {
       const d = S.drawRect; S.drawRect = null;
       if (e.type === 'pointerup' && d && Math.abs(d.x1 - d.x0) > .08 && Math.abs(d.y1 - d.y0) > .05) {
@@ -608,8 +697,40 @@ function renderZones() {
       inp.addEventListener('focus', () => { if (S.sel !== i) { S.sel = i; drawCotes(); document.querySelectorAll('.zonecard').forEach((c, j) => c.classList.toggle('sel', j === i)); } });
       ct.appendChild(row);
     });
+    renderObs(card, z, i);
     card.querySelector('[data-act=del]').onclick = () => { S.zones.splice(i, 1); S.zonesTouched = true; S.sel = clamp(S.sel, 0, Math.max(0, S.zones.length - 1)); renderZones(); drawCotes(); };
     box.appendChild(card); syncZoneInputs(i);
+  });
+}
+/* La liste des obstacles d'une zone. Le rectangle se trace sur la photo ; ici on dit ce que c'est et de
+   combien il depasse du mur — la saillie, elle, ne se lit pas sur une photo. Le reste se deduit des cotes
+   de la zone. */
+function renderObs(card, z, i) {
+  const wrap = document.createElement('div'); wrap.className = 'obsbox';
+  const list = (z.obs || []).map((ob, j) => {
+    const m = obsMM(z, ob), def = obsDef(ob.kind);
+    return `<div class="obsrow" data-j="${j}">
+      <select class="obskind" aria-label="Nature de l’obstacle">${OBS.map(([k, nom]) => `<option value="${k}"${k === ob.kind ? ' selected' : ''}>${nom}</option>`).join('')}</select>
+      <p class="obsdim">${escH(dimx(m.w, m.h))} · à ${escH(dim(m.y))} du sol, à ${escH(dim(m.x))} du bord gauche</p>
+      <label class="obsd">Dépasse du mur de <input type="number" inputmode="decimal" min="0" step="${unitStep()}" value="${unum(m.d).replace(/\s/g, '').replace(',', '.')}"><span class="uu">${UNIT}</span></label>
+      ${def[3] ? `<p class="obshint">${escH(def[3])}</p>` : ''}
+      <button type="button" class="link danger obsdel">Retirer</button></div>`;
+  }).join('');
+  wrap.innerHTML = `<p class="clab">Obstacles sur ce mur</p>
+    ${list || '<p class="small muted">Un radiateur, une prise, un tuyau, une plinthe ? Marquez-le : le meuble en tiendra compte au lieu de buter dessus.</p>'}
+    <div class="obsadd">${OBS.map(([k, nom]) => `<button type="button" class="btn ghost sm obsnew${S.obsDraw && S.obsKind === k ? ' on' : ''}" data-kind="${k}">${S.obsDraw && S.obsKind === k ? 'Entourez-le sur la photo' : '+ ' + nom}</button>`).join('')}</div>`;
+  card.appendChild(wrap);
+  wrap.querySelectorAll('.obsnew').forEach((b) => { b.onclick = () => {
+    const k = b.dataset.kind;
+    if (S.obsDraw && S.obsKind === k) { S.obsDraw = false; S.obsKind = null; }
+    else { S.sel = i; S.obsDraw = true; S.obsKind = k; S.drawing = false; $('.zphoto').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    renderZones(); drawCotes();
+  }; });
+  wrap.querySelectorAll('.obsrow').forEach((row) => {
+    const j = +row.dataset.j;
+    row.querySelector('.obskind').onchange = (e) => { z.obs[j].kind = e.target.value; z.obs[j].d = obsDef(e.target.value)[2]; renderZones(); drawCotes(); };
+    row.querySelector('.obsd input').oninput = (e) => { z.obs[j].d = toMM(e.target.value); };
+    row.querySelector('.obsdel').onclick = () => { z.obs.splice(j, 1); renderZones(); drawCotes(); };
   });
 }
 const zonesOk = () => S.zones.length > 0 && S.zones.every((z) => pos(z.A) && pos(z.B) && pos(z.C));
@@ -1584,10 +1705,11 @@ function initCustom(i) {
 function abortAll() {}
 function generate() {
   S.result = [null, null, null]; S.custom = [null, null, null]; S.active = -1; E.framed = false; E.state = {}; S.nstep = 0;
-  S.genZones = S.zones.map((z) => ({ ...z }));
+  S.genZones = zonesAroundObstacles(S.zones);
   $('#propTabs').innerHTML = ''; $('#errBox').hidden = true;
   try {
     S.result = ENG.design({ project: S.project, items: curItems(), custom: curCustom(), zones: S.genZones, fab: S.fab, level: S.level, tools: [...S.tools], shops: [...S.shops], ambiance: S.ambiance });
+    applyObstacleResults(S.result, S.genZones);
     S.result.forEach((_, i) => initCustom(i));
     S.active = 1; renderResult();
   } catch (e) {
@@ -1596,6 +1718,103 @@ function generate() {
   }
 }
 
+/* Ce que les obstacles changent au plan rendu : le percage dans le dos la ou il y a une prise, et la
+   raison de chaque decision, ecrite sur la proposition. Un meuble qui s'arrete au milieu d'un mur sans
+   explication ressemble a une erreur. */
+function applyObstacleResults(result, zones) {
+  const notes = zones.flatMap((z) => z._obsNotes || []);
+  (result || []).forEach((p) => {
+    if (!p || !Array.isArray(p.modules)) return;
+    p.modules.forEach((m, mi) => {
+      const z = zones[(parseInt(m && m.zone, 10) || 0) - 1] || zones[mi];
+      const holes = z && z._obsHoles; if (!holes || !holes.length) return;
+      const W = pos(m.largeur_mm, 1000), off = num(z._off);
+      m.details = (Array.isArray(m.details) ? m.details : []).concat(
+        holes.map((h) => ({ ...h, x_mm: clamp(h.x_mm - off, 40, W - 40) }))
+             .filter((h) => h.x_mm > 40 && h.x_mm < W - 40));
+    });
+    if (notes.length) p.attention = [p.attention, ...notes].filter(Boolean).join(' ');
+  });
+}
+/* ================= contourner les obstacles =================
+   Ce qui depasse du mur decide de ce qu'on peut y poser. Trois reponses, dans cet ordre :
+   — ce qui ne depasse pas (une prise, une plinthe) ne change pas la forme du meuble : on perce ou on
+     entaille, et la notice le dit ;
+   — ce qui depasse mais reste bas, avec de la hauteur libre au-dessus, laisse passer le meuble par-dessus ;
+   — sinon le meuble le contourne : la zone est coupee en morceaux libres, et chaque morceau assez large
+     devient un module a lui seul.
+   Rien n'est fait en douce : chaque decision revient en note sur la proposition. */
+const OBS_FLAT = 40;          // en dessous, rien ne depasse assez pour gener un meuble
+function zonesAroundObstacles(zones) {
+  const out = [];
+  zones.forEach((z0) => {
+    const z = { ...z0 }, obs = Array.isArray(z.obs) ? z.obs : [];
+    if (!obs.length) { out.push(z); return; }
+    const A = pos(z.A) || 1000, B = pos(z.B) || 600, C = pos(z.C) || 400;
+    const notes = [], holes = [];
+    const deep = [], flat = [];
+    obs.forEach((ob) => {
+      const m = obsMM(z, ob);
+      (m.d >= OBS_FLAT && m.d > C * .12 ? deep : flat).push({ ...m, kind: ob.kind });
+    });
+    flat.forEach((m) => {
+      if (m.kind === 'plinthe') notes.push(`Plinthe de ${MM(m.h)} de haut sur ${MM(m.d)} d'épaisseur : une entaille dans le bas du dos et des côtés, pour que le meuble touche le mur.`);
+      else if (m.kind === 'prise') { holes.push({ type: 'passe_cable', face: 'arriere', x_mm: Math.round(m.x + m.w / 2), y_mm: Math.round(m.y + m.h / 2), dia: 60 });
+        notes.push(`Prise à ${MM(m.y)} du sol : un passe-câble est prévu dans le dos, en face.`); }
+      else notes.push(`${obsDef(m.kind)[1]} à ${MM(m.x)} du bord gauche : il ne dépasse que de ${MM(m.d)}, le meuble passe devant.`);
+    });
+    if (!deep.length) { pushZone(out, z, notes, holes); return; }
+    // passer au-dessus : il faut que tout ce qui depasse soit bas, et qu'il reste de la hauteur utile
+    const top = Math.max(...deep.map((m) => m.y + m.h)), free = B - top - 20;
+    const low = deep.every((m) => m.y < 60) && free >= 500;
+    if (low) {
+      z.D = Math.round(top + 20); z.B = Math.round(free); z._ghosts = deep.map((m) => ({ ...m })); z._off = 0;
+      notes.push(`${deep.map((m) => obsDef(m.kind)[1].toLowerCase()).join(' et ')} jusqu'à ${MM(top)} : le meuble commence au-dessus, à ${MM(z.D)} du sol, et fait ${MM(z.B)} de haut.`);
+      pushZone(out, z, notes, holes); return;
+    }
+    // sinon on contourne : les morceaux de mur restes libres
+    let spans = [[0, A]];
+    deep.forEach((m) => {
+      const a = Math.max(0, m.x - 20), b = Math.min(A, m.x + m.w + 20);
+      spans = spans.flatMap(([s0, s1]) => {
+        if (b <= s0 || a >= s1) return [[s0, s1]];
+        const r = []; if (a - s0 > 1) r.push([s0, a]); if (s1 - b > 1) r.push([b, s1]); return r;
+      });
+    });
+    const MINSPAN = 320;    // en dessous, il n'y a plus de caisson utile a loger
+    const keep = spans.filter(([a, b]) => b - a >= MINSPAN);
+    const lost = spans.filter(([a, b]) => b - a < MINSPAN).reduce((t, [a, b]) => t + (b - a), 0);
+    const what = deep.map((m) => obsDef(m.kind)[1].toLowerCase()).join(' et ');
+    if (!keep.length) {
+      notes.push(`${what} : il ne reste nulle part ${MM(MINSPAN)} de mur libre. Le meuble est dessiné sur toute la zone — déplacez l'obstacle, ou reprenez la zone à côté.`);
+      pushZone(out, z, notes, holes); return;
+    }
+    notes.push(keep.length > 1
+      ? `${what} au milieu : le meuble le contourne en ${keep.length} parties, de ${keep.map(([a, b]) => MM(b - a)).join(' et ')}.`
+      : `${what} : le meuble s'arrête avant et occupe les ${MM(keep[0][1] - keep[0][0])} libres.`);
+    if (lost > 100) notes.push(`${MM(lost)} de mur sont perdus à côté de l'obstacle : trop étroit pour un caisson.`);
+    keep.forEach(([a, b], n) => {
+      const part = { ...z, A: Math.round(b - a), _off: Math.round(a), _part: n + 1, _of: keep.length, obs: [],
+        _ghosts: n === 0 ? deep.map((m) => ({ ...m })) : null };
+      // la zone dessinee sur la photo est recoupee elle aussi, pour que le rendu tombe au bon endroit
+      part.q = zq(z).length === 4 ? cutQuad(zq(z), a / A, b / A) : null;
+      if (part.q) { part.x = Math.min(...part.q.map((p) => p[0])); part.y = Math.min(...part.q.map((p) => p[1]));
+        part.w = Math.max(...part.q.map((p) => p[0])) - part.x; part.h = Math.max(...part.q.map((p) => p[1])) - part.y; }
+      pushZone(out, part, n === 0 ? notes : [], n === 0 ? holes : []);
+    });
+  });
+  return out;
+}
+// Un morceau du quadrilatere de la zone, entre deux fractions de sa largeur.
+function cutQuad(q, f0, f1) {
+  const lerp = (p, r, f) => [p[0] + (r[0] - p[0]) * f, p[1] + (r[1] - p[1]) * f];
+  return [lerp(q[0], q[1], f0), lerp(q[0], q[1], f1), lerp(q[3], q[2], f1), lerp(q[3], q[2], f0)];
+}
+function pushZone(out, z, notes, holes) {
+  if (notes && notes.length) z._obsNotes = notes;
+  if (holes && holes.length) z._obsHoles = holes;
+  out.push(z);
+}
 /* ================= notice: parts, hardware, steps (computed from the plan) ================= */
 const mmTxt = (...v) => dimx(...v);
 function noticeFor(p, cu) {
@@ -2910,7 +3129,23 @@ function build3D() {
   E.scene.background = lin('#FFFFFF');
   const M = matsFor(cu), feet = feetById(cu.pieds);
   let maxX = 0, maxY = 0, maxD = 0, tvMod = null;
-  placeModules(p).forEach((o) => {
+  const mods3 = placeModules(p);
+  /* L'obstacle lui-meme, en transparence : sans lui, un meuble qui s'arrete au milieu d'un mur ou qui
+     commence a 85 cm du sol ressemble a une erreur. Avec lui, on voit tout de suite pourquoi. */
+  mods3.forEach((o) => {
+    const gh = o.z && o.z._ghosts; if (!gh || !gh.length) return;
+    const off = num(o.z._off);
+    gh.forEach((m) => {
+      const geo = new THREE.BoxGeometry(Math.max(20, m.w), Math.max(20, m.h), Math.max(20, m.d));
+      const g = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: lin('#C8BEB5'), roughness: .85, transparent: true, opacity: .55 }));
+      g.position.set(o.x - off + m.x + m.w / 2, m.y + m.h / 2, 16 + m.d / 2);
+      g.renderOrder = -1; E.root.add(g);
+      // un trait sur les aretes : sans lui, un volume translucide sur fond blanc se devine a peine
+      const ed = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: lin('#8D8275'), transparent: true, opacity: .8 }));
+      ed.position.copy(g.position); E.root.add(ed);
+    });
+  });
+  mods3.forEach((o) => {
     const L = o.L, G = new THREE.Group(); G.position.set(o.x, o.y, 16); E.root.add(G); E.mods.push({ mi: o.mi, G, L, m: o.m, z: o.z });
     maxX = Math.max(maxX, o.x + L.W); maxY = Math.max(maxY, o.y + L.H); maxD = Math.max(maxD, L.D);
     buildModule(G, L, o.mi, M, feet);
@@ -3737,13 +3972,13 @@ renderZones();
 show(-1);
 /* The build the phone is actually running, printed on the home screen. Three rounds were spent wondering
    whether a change had arrived at all; now the answer is on screen. */
-const BUILD = 'coteo-v12';
+const BUILD = 'coteo-v13';
 (() => { const t = $('#buildTag'); if (t) t.textContent = BUILD; })();
 // the first screen is ready: let the launch mark fade out rather than cut
 requestAnimationFrame(() => requestAnimationFrame(() => {
   const b = $('#boot'); if (!b) return; b.style.opacity = '0'; setTimeout(() => b.remove(), 360);
 }));
-if (new URLSearchParams(location.search).has('debug')) window.COTEO_DEBUG = { E, S, PH, T, setPhoto, zonePose, ACC, renderResult, generate, drawPhotoView, cellOp, renderCell, linesFor, caisFit, caisSys, caissonLines, frontsOf, layoutModule, noticeFor, makePdf, cutPlans, renderNotice, renderCut, setUnit };
+if (new URLSearchParams(location.search).has('debug')) window.COTEO_DEBUG = { E, S, PH, T, setPhoto, zonePose, ACC, renderResult, generate, drawPhotoView, cellOp, renderCell, linesFor, caisFit, caisSys, caissonLines, frontsOf, layoutModule, noticeFor, zonePt, zonesAroundObstacles, makePdf, cutPlans, renderNotice, renderCut, setUnit };
 /* Developer hook used to render the preview pictures of the project cards: ?shot=tv */
 (function () {
   const id = new URLSearchParams(location.search).get('shot'); if (!id) return;
