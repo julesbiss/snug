@@ -807,3 +807,10 @@ body.celledit .coach{display:none}
 .cadvice{display:flex;flex-direction:column;align-items:flex-start;gap:9px;padding:11px 12px;border-radius:var(--r-md);
   background:var(--surface2);border:1px solid var(--line)}
 .cadvice p{font-size:13px;line-height:1.5;color:var(--soft-fg)}
+
+/* Les poignées de séparation : discrètes, posées sur la séparation elle-même, et assez différentes des
+   pastilles crayon pour qu'on ne les confonde pas — une barre, pas un rond. */
+.grip.sep{width:30px;height:20px;min-width:0;border-radius:10px;background:var(--glass);border:1px solid var(--glass-line);
+  color:var(--ink);box-shadow:0 2px 10px rgba(17,54,62,.14);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.grip.sep-row{width:20px;height:30px}
+.grip.sep.on{background:var(--ink);color:var(--on-ink);border-color:var(--ink);transform-origin:center}

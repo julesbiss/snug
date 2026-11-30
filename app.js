@@ -780,7 +780,7 @@ function layoutModule(m, z) {
         cells.push({ x: px, y, w: pw, h: ch, type, contenu: (o && o.contenu) || '', rod: !!(o && o.tringle), inner: (o && o.inner) || null, bat, hng, key: `${ci}-${ri}-${pi}`, col: ci, ncols: cols.length });
         px += pw; if (pi < np - 1) { vdivs.push({ x: px, y, h: ch }); px += t; }
       }
-      y += ch; if (ri < cases.length - 1) { shelves.push({ x, w: cw, y }); y += t; }
+      y += ch; if (ri < cases.length - 1) { shelves.push({ x, w: cw, y, ci, ri }); y += t; }
     });
     x += cw; if (ci < cols.length - 1) { dividers.push(x); x += divT; }
   });
@@ -1352,7 +1352,7 @@ function renderCell() {
     ${row('shelfIn', `${inn.shelves || 0} étagère${(inn.shelves || 0) > 1 ? 's' : ''}`, (inn.shelves || 0) > 0, !rules.shelfIn)}
     <p class="clab">Tiroirs cachés</p>
     ${row('drawerIn', `${inn.drawers || 0} tiroir${(inn.drawers || 0) > 1 ? 's' : ''}`, (inn.drawers || 0) > 0, !rules.drawerIn)}
-    <p class="small muted">Un tiroir caché reste invisible : il se trouve derrière la façade, comme dans un dressing. Pour changer la largeur ou la hauteur de tout le meuble, fermez cette feuille et tirez les flèches sur le meuble.</p>`;
+    <p class="small muted">Un tiroir caché reste invisible : il se trouve derrière la façade, comme dans un dressing. Pour changer une hauteur ou une largeur sans compter, fermez cette feuille et tirez la séparation directement sur le meuble : la case voisine suit, et les cotes hors tout ne bougent pas.</p>`;
 
   el.innerHTML = `<div class="cgrab" id="cellGrab" role="button" tabindex="0" aria-label="Agrandir ou réduire la feuille"></div>
     <div class="cbody">
@@ -3122,16 +3122,64 @@ function buildGrips() {
         : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M8 7l4-4 4 4M8 17l4 4 4-4"/></svg>';
       gripDrag(b, o, axis); box.appendChild(b); GRIP.items.push({ b, o, axis });
     });
+    innerGrips(o.L).forEach((g) => {
+      const b = document.createElement('button'); b.type = 'button';
+      b.className = 'grip sep sep-' + g.kind;
+      b.setAttribute('aria-label', g.kind === 'row' ? 'Monter ou baisser cette séparation' : 'Déplacer cette séparation à gauche ou à droite');
+      b.innerHTML = g.kind === 'row'
+        ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8l4-4 4 4M8 16l4 4 4-4"/></svg>'
+        : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4"/></svg>';
+      sepDrag(b, o, g); box.appendChild(b); GRIP.items.push({ b, o, axis: g.kind === 'row' ? 'h' : 'w', sep: g });
+    });
   });
   placeGrips(true);
 }
+/* ================= tirer les separations a la main =================
+   Les boutons « + » et « - » de la feuille restent, pour regler au millimetre. Mais la facon naturelle de
+   dire « cette case plus haute » est de pousser la separation. Une poignee est donc posee sur chaque
+   separation interieure : celle qui separe deux cases d'une colonne monte et descend, celle qui separe
+   deux colonnes va a gauche et a droite.
+   La regle qui empeche de tout casser : ce qu'une case gagne, sa voisine le perd, et personne ne descend
+   sous une taille utile. Les cotes hors tout du meuble ne bougent pas, les autres cases non plus, et le
+   plan reecrit garde les tailles reelles de toutes les cases — sinon les proportions derivent a chaque
+   glissement. */
+const MIN_CASE = 120, MIN_COL = 200;
+function innerGrips(L) {
+  if (L.caissons) return [];                   // des caissons du commerce : leurs tailles viennent du catalogue
+  const out = [];
+  /* Decalees vers le bord, pas au milieu : les pastilles crayon sont centrees sur leur case, et deux
+     reperes superposes au meme endroit, c'est un repere qu'on ne peut plus viser. */
+  (L.shelves || []).forEach((s) => { if (s.ci !== undefined) out.push({ kind: 'row', ci: s.ci, ri: s.ri, x: s.x + Math.min(s.w * .24, 80), y: s.y + L.t / 2 }); });
+  const by = new Map();
+  L.cells.forEach((c) => {
+    const g = by.get(c.col) || { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
+    g.x0 = Math.min(g.x0, c.x); g.x1 = Math.max(g.x1, c.x + c.w);
+    g.y0 = Math.min(g.y0, c.y); g.y1 = Math.max(g.y1, c.y + c.h); by.set(c.col, g);
+  });
+  const cols = [...by.keys()].sort((a, b) => a - b);
+  for (let i = 0; i < cols.length - 1; i++) {
+    const a = by.get(cols[i]), b = by.get(cols[i + 1]);
+    const yl = Math.max(a.y0, b.y0), yh = Math.min(a.y1, b.y1);
+    out.push({ kind: 'col', ci: cols[i], x: (a.x1 + b.x0) / 2, y: yh - Math.min((yh - yl) * .22, 110) });
+  }
+  return out;
+}
+// Les tailles reelles, lues sur la mise en page : le plan, lui, ne garde que des proportions.
+const realRowHeights = (m, L, ci) => (m.colonnes[ci].cases || []).map((k, ri) => {
+  const c = L.cells.find((x) => x.key === `${ci}-${ri}-0`); return c ? c.h : pos(k && k.hauteur_mm, 1);
+});
+const realColWidths = (m, L) => (m.colonnes || []).map((c, ci) => {
+  const cells = L.cells.filter((x) => x.col === ci);
+  return cells.length ? Math.max(...cells.map((x) => x.x + x.w)) - Math.min(...cells.map((x) => x.x)) : pos(c && c.largeur_mm, 1);
+});
 function gripPoint(o, axis) { const L = o.L; return new THREE.Vector3(axis === 'w' ? L.W + 90 : L.W / 2, axis === 'w' ? L.H / 2 : L.H + 90, L.D); }
 function placeGrips(force) {
   if (!GRIP.items.length || !E.cam) return;
   const cv = $('#cv3d'), W = cv.clientWidth, H = cv.clientHeight, key = E.camKey + '|' + W + '|' + H;
   if (!force && key === GRIP.key) return; GRIP.key = key;
-  GRIP.items.forEach(({ b, o, axis }) => {
-    const v = gripPoint(o, axis); o.G.localToWorld(v); v.project(E.cam);
+  GRIP.items.forEach(({ b, o, axis, sep }) => {
+    const cur = sep ? ((E.mods || []).find((x) => x.mi === o.mi) || o) : o;   // le module a pu etre rebati pendant le glissement
+    const v = sep ? new THREE.Vector3(sep.x, sep.y, cur.L.D + 6) : gripPoint(o, axis); (sep ? cur.G : o.G).localToWorld(v); v.project(E.cam);
     const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H, on = v.z < 1 && x > -20 && x < W + 20 && y > -20 && y < H + 20;
     b.style.display = on ? '' : 'none';
     if (on) b.style.transform = `translate3d(${Math.round(clamp(x, 16, W - 16))}px, ${Math.round(clamp(y, 16, H - 16))}px, 0) translate(-50%, -50%)`;
@@ -3206,6 +3254,57 @@ function gripDrag(b, o, axis) {
     setTimeout(() => { $('#gripInfo').hidden = true; }, 2600);
   };
   b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end);
+}
+/* Le glissement d'une separation. Tout se joue sur deux voisines : l'une prend ce que l'autre laisse, et
+   la somme ne bouge pas. En dessous d'une taille utile, la separation s'arrete net plutot que d'ecraser une
+   case. Un cran a l'egalite, parce que c'est la position qu'on cherche neuf fois sur dix. */
+function sepDrag(b, o, g) {
+  let st = null;
+  const axisY = g.kind === 'row';
+  b.addEventListener('pointerdown', (e) => {
+    e.stopPropagation(); e.preventDefault(); b.setPointerCapture(e.pointerId);
+    const cv = $('#cv3d'), rc = cv.getBoundingClientRect(), L = o.L;
+    // la direction de l'axe du meuble, vue a l'ecran : 100 mm le long de cet axe font tant de pixels
+    const p0 = new THREE.Vector3(g.x, g.y, L.D), p1 = new THREE.Vector3(g.x + (axisY ? 0 : 100), g.y + (axisY ? 100 : 0), L.D);
+    o.G.localToWorld(p0).project(E.cam); o.G.localToWorld(p1).project(E.cam);
+    const ax = (p1.x - p0.x) / 2 * rc.width, ay = -(p1.y - p0.y) / 2 * rc.height, len = Math.hypot(ax, ay) || 1;
+    const sizes = axisY ? realRowHeights(o.m, L, g.ci) : realColWidths(o.m, L);
+    const i = axisY ? g.ri : g.ci;
+    st = { x: e.clientX, y: e.clientY, ux: ax / len, uy: ay / len, pxPer100: len, sizes, i,
+           min: axisY ? MIN_CASE : MIN_COL, both: sizes[i] + sizes[i + 1], lit: null };
+    GRIP.dragging = true; b.classList.add('on');
+    if (E.setFast) E.setFast(true);
+    sepInfo(st);
+  });
+  b.addEventListener('pointermove', (e) => {
+    if (!st) return;
+    const d = ((e.clientX - st.x) * st.ux + (e.clientY - st.y) * st.uy) / st.pxPer100 * 100;
+    const i = st.i;
+    let a = Math.round((st.sizes[i] + d) / 10) * 10;
+    if (Math.abs(a - st.both / 2) < 14) a = Math.round(st.both / 2);        // le cran de l'egalite
+    a = clamp(a, st.min, st.both - st.min);
+    const b2 = Math.round(st.both - a);
+    if (st.lit !== a) { tap(a === Math.round(st.both / 2) ? 14 : 7); st.lit = a; }
+    const next = st.sizes.slice(); next[i] = a; next[i + 1] = b2;
+    if (axisY) (o.m.colonnes[g.ci].cases || []).forEach((k, j) => { if (k) k.hauteur_mm = Math.round(next[j]); });
+    else (o.m.colonnes || []).forEach((c, j) => { if (c) c.largeur_mm = Math.round(next[j]); });
+    st.cur = [a, b2];
+    sepInfo(st); gripDraw();
+  });
+  const end = () => {
+    if (!st) return; st = null; GRIP.dragging = false; b.classList.remove('on');
+    if (E.setFast) E.setFast(false);
+    const p = currentProp(); if (p) p.edited = true;
+    refreshAll(); build3D(); renderTabs(); renderWarn(p); E.dirty = true; buildGrips();
+    setTimeout(() => { $('#gripInfo').hidden = true; }, 2600);
+  };
+  b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end);
+  function sepInfo(state) {
+    const el = $('#gripInfo'); const c = state.cur || [state.sizes[state.i], state.sizes[state.i + 1]];
+    el.hidden = false; el.classList.remove('over');
+    el.textContent = axisY ? `Case du bas ${dim(c[0])} · case du haut ${dim(c[1])}`
+      : `Colonne ${g.ci + 1} ${dim(c[0])} · colonne ${g.ci + 2} ${dim(c[1])}`;
+  }
 }
 let gripRaf = 0;
 function gripDraw() { if (gripRaf) return; gripRaf = requestAnimationFrame(() => { gripRaf = 0; build3D(); E.dirty = true; placeGrips(true); }); }
@@ -3638,7 +3737,7 @@ renderZones();
 show(-1);
 /* The build the phone is actually running, printed on the home screen. Three rounds were spent wondering
    whether a change had arrived at all; now the answer is on screen. */
-const BUILD = 'coteo-v11';
+const BUILD = 'coteo-v12';
 (() => { const t = $('#buildTag'); if (t) t.textContent = BUILD; })();
 // the first screen is ready: let the launch mark fade out rather than cut
 requestAnimationFrame(() => requestAnimationFrame(() => {
