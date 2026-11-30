@@ -252,6 +252,27 @@ function makeEnv(renderer) {
   }
 }
 /* Soft darkening where panels meet (inside a case, the light never reaches the corners): the cue the eye uses most to tell a real object from a drawing */
+/* Le fond de studio : un blanc qui n'est pas tout a fait plat. Les deux couleurs de la marque, posees
+   tres diluees dans les angles du mur — chaude en bas a droite, froide en haut a gauche. Le meuble reste
+   decoupe sur du blanc la ou il se tient, et le verre pose par-dessus a enfin quelque chose a prendre.
+   C'est ce que fait un fond de studio peint : il n'est jamais uniforme, sinon l'image est morte. */
+function bgCanvas() {
+  if (TEX._bg) return TEX._bg;
+  const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d');
+  g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, N, N);
+  const wash = (x, y, r, col, a) => {
+    const gr = g.createRadialGradient(N * x, N * y, 0, N * x, N * y, N * r);
+    gr.addColorStop(0, `rgba(${col},${a})`); gr.addColorStop(1, `rgba(${col},0)`);
+    g.fillStyle = gr; g.fillRect(0, 0, N, N);
+  };
+  /* Le mur fait quatorze metres de large pour cinq de haut, et la vue n'en montre qu'une bande basse :
+     les couleurs sont donc posees la, au ras du sol, sinon elles tombent hors cadre. En canvas, y = 1
+     est le bas de la texture. */
+  wash(.06, .95, .62, '54,112,114', .30);   // teal, a gauche
+  wash(.94, .95, .62, '250,72,0', .32);     // orange, a droite
+  wash(.50, 1.04, .52, '200,190,181', .20); // greige, au ras du sol
+  TEX._bg = c; return c;
+}
 function haloCanvas() {
   if (TEX._halo) return TEX._halo;
   const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d');
@@ -2801,7 +2822,7 @@ function init3D() {
     E.r.toneMapping = THREE.ACESFilmicToneMapping; E.r.toneMappingExposure = .84; E.r.physicallyCorrectLights = false;
     E.scene = new THREE.Scene(); E.cam = new THREE.PerspectiveCamera(35, 4 / 3, .05, 60);
     E.env = makeEnv(E.r); if (E.env) E.scene.environment = E.env;
-    E.hemi = new THREE.HemisphereLight(0xfffaf2, 0x8a8178, .3); E.scene.add(E.hemi); E.scene.fog = new THREE.Fog(0xFFFFFF, 7, 15);
+    E.hemi = new THREE.HemisphereLight(0xfffaf2, 0x8a8178, .3); E.scene.add(E.hemi); E.scene.fog = new THREE.Fog(0xFBFAF9, 7.5, 16);
     const spot = new THREE.SpotLight(0xffe7c7, .35, 0, .6, .85, 1); spot.position.set(.4, 3.6, 3.4); spot.target.position.set(0, .3, 0); E.scene.add(spot, spot.target);
     const dl = new THREE.DirectionalLight(0xfff1e0, .95); dl.position.set(-2.2, 3.6, 2.6); dl.castShadow = true; dl.shadow.mapSize.set(2048, 2048); dl.shadow.radius = 5; dl.shadow.normalBias = .004;
     Object.assign(dl.shadow.camera, { left: -3.5, right: 3.5, top: 3, bottom: -1, near: .5, far: 12 }); dl.shadow.bias = -0.0008; E.scene.add(dl);
@@ -2814,7 +2835,8 @@ function init3D() {
        sits on paper with nothing but its own shadow under it — the way furniture is photographed for a product
        sheet. The painted wall, the textured floor and the skirting board all said "render of a room" instead. */
     E.floorMat = new THREE.MeshStandardMaterial({ color: 0xF8F7F5, roughness: .82, envMapIntensity: .30 });
-    E.wallMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: .96, envMapIntensity: .46 });
+    const bgTex = new THREE.CanvasTexture(bgCanvas()); bgTex.encoding = THREE.sRGBEncoding;
+    E.wallMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, map: bgTex, roughness: .96, envMapIntensity: .46 });
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), E.floorMat); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; E.scene.add(floor);
     const wall = new THREE.Mesh(new THREE.PlaneGeometry(14, 5), E.wallMat); wall.position.set(0, 2.5, 0); wall.receiveShadow = true; E.scene.add(wall);
     // a pool of light on the wall behind the furniture, the way a product is lit in a studio: it gives the picture depth
@@ -3386,6 +3408,17 @@ function setStageMode(m) {
   buildGrips(); placeSpots(true); tap(8);
 }
 document.querySelectorAll('#modeSeg button').forEach((b) => b.addEventListener('click', () => setStageMode(b.dataset.mode)));
+/* La barre d'etapes ne devient du verre qu'une fois collee en haut de l'ecran : tant qu'elle est dans le
+   flux, il n'y a rien derriere elle a flouter, et du verre sur du blanc n'est que du blanc. */
+(function () {
+  const nav = document.querySelector('.navbar'); if (!nav) return;
+  let raf = 0;
+  const check = () => { raf = 0; const st = parseFloat(getComputedStyle(nav).top) || 0;
+    nav.classList.toggle('stuck', nav.getBoundingClientRect().top <= st + 1); };
+  const queue = () => { if (!raf) raf = requestAnimationFrame(check); };
+  addEventListener('scroll', queue, { passive: true }); addEventListener('resize', queue);
+  check();
+})();
 /* ================= tirer les separations a la main =================
    Les boutons « + » et « - » de la feuille restent, pour regler au millimetre. Mais la facon naturelle de
    dire « cette case plus haute » est de pousser la separation. Une poignee est donc posee sur chaque
@@ -3994,7 +4027,7 @@ renderZones();
 show(-1);
 /* The build the phone is actually running, printed on the home screen. Three rounds were spent wondering
    whether a change had arrived at all; now the answer is on screen. */
-const BUILD = 'coteo-v15';
+const BUILD = 'coteo-v16';
 (() => { const t = $('#buildTag'); if (t) t.textContent = BUILD; })();
 // the first screen is ready: let the launch mark fade out rather than cut
 requestAnimationFrame(() => requestAnimationFrame(() => {

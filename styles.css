@@ -20,7 +20,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{background:var(--bg);overflow-x:hidden}
-body{margin:0;overflow-x:clip;max-width:100%;background:var(--bg);color:var(--fg);font-family:var(--f-ui);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased;
+body{margin:0;overflow-x:clip;max-width:100%;background:transparent;color:var(--fg);font-family:var(--f-ui);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased;
   padding-left:max(18px,env(safe-area-inset-left,0px));padding-right:max(18px,env(safe-area-inset-right,0px));
   padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
@@ -907,3 +907,58 @@ body.celledit .coach{display:none}
 /* En mode dimensions, les pastilles crayon s'effacent : un seul type de repère à la fois. */
 body.sizing .spots{opacity:0;pointer-events:none}
 .spots{transition:opacity .18s ease}
+
+/* ================= la couleur sous le verre =================
+   Les quatre couleurs de la marque, très diluées, posées au fond de l'écran et fixes. On ne les voit pas
+   vraiment : on les voit à travers. Le verre des barres, de la feuille et des pastilles les prend au
+   passage, et change de teinte selon l'endroit de l'écran où il se trouve — c'est exactement ce que fait
+   une vitre devant un mur peint. Là où on lit des chiffres, la page reste du papier blanc. */
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(46% 26% at 94% 92%,rgba(250,72,0,.10),rgba(250,72,0,0) 72%),
+    radial-gradient(40% 28% at 4% 58%,rgba(54,112,114,.11),rgba(54,112,114,0) 72%),
+    radial-gradient(58% 26% at 50% 108%,rgba(200,190,181,.18),rgba(200,190,181,0) 72%),
+    radial-gradient(44% 26% at 96% 8%,rgba(54,112,114,.08),rgba(54,112,114,0) 74%)}
+
+/* Du verre teinté plutôt que du verre incolore : la barre du bas tire vers le pétrole, la feuille de la
+   case vers le greige. Deux surfaces qui se superposent ne doivent pas avoir exactement la même teinte,
+   sinon elles se confondent. */
+:root{
+  --glass-cool:rgba(240,247,247,.60);
+  --glass-warm:rgba(255,252,249,.72);
+  --glass-edge:inset 0 1px 0 rgba(255,255,255,.88), inset 0 -1px 0 rgba(17,54,62,.06);
+  --glass-blur:blur(30px) saturate(1.9);
+}
+.bar,.tabbar{background:var(--glass-cool)}
+.celldock{background:var(--glass-warm)}
+/* Attention : les deux fleches du contour sont des .grip elles aussi, et elles doivent rester pleines —
+   elles se lisent sur le meuble, pas sur le papier. Seules les poignees de separation sont en verre. */
+.ibtn.glass,.grip.sep,.stagehint,.pricechip,.editbtn,.modeseg{background:rgba(255,255,255,.66)}
+
+/* Les états choisis passent eux aussi au verre : un aplat franc, à côté de surfaces en verre, a l'air
+   d'un autocollant. */
+.ctiles button[aria-pressed="true"],.ctypes button[aria-pressed="true"]{
+  background:linear-gradient(180deg,rgba(17,54,62,.96),rgba(17,54,62,.88));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22), 0 6px 18px rgba(17,54,62,.22)}
+.cseg[aria-pressed="true"],.useg button[aria-pressed="true"],.seg button[aria-pressed="true"],
+.modeseg button[aria-pressed="true"],.tabbar .fab{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.24), 0 4px 14px rgba(17,54,62,.20)}
+.variants button[aria-pressed="true"]{background:linear-gradient(180deg,var(--accent-soft),rgba(250,72,0,0) 70%)}
+.cadvice{background:linear-gradient(180deg,rgba(250,72,0,.07),rgba(250,72,0,.02));border-color:rgba(250,72,0,.22)}
+
+/* Le reflet. Une vitre n'est pas une surface mate semi-transparente : la lumière y glisse en biais, et
+   l'arête du haut est plus claire que le reste parce qu'on y voit la tranche. Ces deux détails-là font la
+   différence entre « fond flouté » et « verre ». */
+.bar,.tabbar,.celldock,.modeseg,.ibtn.glass,.grip.sep,.stagehint,.pricechip,.editbtn,.glassy,.navbar.stuck{
+  background-image:linear-gradient(142deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.12) 38%,rgba(255,255,255,0) 62%)}
+.bar,.tabbar,.celldock{box-shadow:var(--glass-edge), inset 1px 0 0 rgba(255,255,255,.35), 0 -12px 38px rgba(17,54,62,.11)}
+.celldock{background-color:rgba(255,252,249,.66)}
+
+/* La barre d'étapes devient du verre une fois collée en haut : le meuble passe dessous et on le voit
+   passer. Tant qu'elle n'est pas collée, elle reste du papier — il n'y a rien derrière elle. */
+.navbar.stuck{background:var(--glass-cool);border-bottom:1px solid var(--glass-line);
+  box-shadow:var(--glass-edge), 0 10px 30px rgba(17,54,62,.09);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .navbar.stuck{background:rgba(255,255,255,.97)}
+}
