@@ -2080,8 +2080,8 @@ function renderList() {
   $('#pPhotos').textContent = !want.length ? ''
     : prodBusy && !got ? 'Recherche des photos et des fiches produits…'
     : got === want.length ? ''
-    : !got ? `Pas de fiche produit pour le moment : ${shops.join(' et ')} ${shops.length > 1 ? 'ne répondent' : 'ne répond'} pas à la lecture automatique. Les dessins remplacent les photos, et chaque lien ouvre la recherche sur le site.`
-    : `${got} photo${got > 1 ? 's' : ''} sur ${want.length} · ${shops.join(' et ')} ${shops.length > 1 ? 'ne répondent' : 'ne répond'} pas à la lecture automatique.`;
+    : !got ? `Pas de fiche produit pour le moment : chez ${shops.join(' et ')}, la lecture automatique n’a rien trouvé qui corresponde à ces lignes. Les dessins remplacent les photos, et chaque lien ouvre la recherche sur le site — jamais un autre produit.`
+    : `${got} fiche${got > 1 ? 's' : ''} produit sur ${want.length} · pour les autres, rien ne correspondait assez chez ${shops.join(' et ')} : le lien ouvre la recherche plutôt qu’un article à côté.`;
   $('#pTotal').textContent = eur(tot); $('#pPrice').textContent = '≈ ' + eur(tot); $('#pPrice2').textContent = '≈ ' + eur(tot); updateBar();
 }
 /* Real products for the list (photo, name, price, direct page), found by api/products and kept in this browser. */
@@ -3596,7 +3596,7 @@ renderZones();
 show(-1);
 /* The build the phone is actually running, printed on the home screen. Three rounds were spent wondering
    whether a change had arrived at all; now the answer is on screen. */
-const BUILD = 'coteo-v8';
+const BUILD = 'coteo-v9';
 (() => { const t = $('#buildTag'); if (t) t.textContent = BUILD; })();
 // the first screen is ready: let the launch mark fade out rather than cut
 requestAnimationFrame(() => requestAnimationFrame(() => {
