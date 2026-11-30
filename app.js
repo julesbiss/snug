@@ -2519,16 +2519,30 @@ function makeHandle(h, m, orient, fw) {
   if (orient === 'h' && !['gorge', 'cut', 'drop', 'leather', 'tbar'].includes(h.shape)) inner.rotation.z = H90;
   return g;
 }
+/* Les matieres bois portent leur lumiere dans les couleurs de sommets : c'est ce qui donne au meuble son
+   relief. Un pied, lui, n'est pas un panneau — il n'a pas ces couleurs, et la matiere telle quelle le rendait
+   entierement noir. On lui donne donc la meme matiere sans cette lecture, mise en cache une fois pour toutes. */
+function plainMat(m) {
+  if (!m || !m.vertexColors) return m;
+  E.plain = E.plain || new Map();
+  if (!E.plain.has(m)) { const c = m.clone(); c.vertexColors = false; E.plain.set(m, c); }
+  return E.plain.get(m);
+}
 function leg3D(G, f, L, mS, x, z, h) {
-  const cx = x + 25, cz = z + 25, m = f.mat === 'wood' ? mS : mat('h:' + (f.mat === 'laiton' ? 'laiton' : 'noir'));
+  const cx = x + 25, cz = z + 25, m = f.mat === 'wood' ? plainMat(mS) : mat('h:' + (f.mat === 'laiton' ? 'laiton' : 'noir'));
   const add = (geo, px, py, pz, rz, mm) => { const me = new THREE.Mesh(geo, mm || m); me.position.set(px, py, pz); me.rotation.set(0, 0, rz || 0); me.castShadow = true; G.add(me); return me; };
+  // La platine de fixation des pieds metalliques, et le patin sous les pieds droits : deux details qui
+  // manquaient et sans lesquels un pied ressemble a un baton plante dans le sol.
+  const plate = (pw, pd, th) => add(new THREE.BoxGeometry(pw, th, pd), cx, h - th / 2, cz, 0, mat('h:noir'));
   switch (f.shape) {
-    case 'taper': add(new THREE.CylinderGeometry(22, 13, h, 24), cx, h / 2, cz); break;
-    case 'splay': { const o = cx < L.W / 2 ? -1 : 1; add(new THREE.CylinderGeometry(20, 12, h * 1.04, 24), cx + o * h * .09, h / 2, cz, o * .18); break; }
-    case 'cyl': add(new THREE.CylinderGeometry(20, 20, h, 32), cx, h / 2, cz); break;
-    case 'thin': add(new THREE.BoxGeometry(22, h, 22), cx, h / 2, cz); break;
-    case 'hairpin': { const a = Math.atan2(25, h), len = h / Math.cos(a); add(new THREE.CylinderGeometry(4, 4, len, 10), cx - 12.5, h / 2, cz, a); add(new THREE.CylinderGeometry(4, 4, len, 10), cx + 12.5, h / 2, cz, -a); add(new THREE.BoxGeometry(60, 4, 40), cx, h - 2, cz); break; }
-    case 'caster': { const wr = Math.min(h * .42, 32); add(new THREE.BoxGeometry(50, 6, 50), cx, h - 3, cz); add(new THREE.BoxGeometry(8, Math.max(1, h - 6 - wr), 30), cx, (h - 6 + wr) / 2, cz); const w = add(new THREE.CylinderGeometry(wr, wr, 18, 24), cx, wr, cz, Math.PI / 2, mat('dark')); w.rotation.set(0, 0, Math.PI / 2); break; }
+    case 'taper': {                                    // fuseau : galbe et tres leger devers vers l'exterieur
+      const o = cx < L.W / 2 ? -1 : 1;
+      add(new THREE.CylinderGeometry(21, 12, h, 28), cx + o * h * .035, h / 2, cz, o * .06); break; }
+    case 'splay': { const o = cx < L.W / 2 ? -1 : 1; add(new THREE.CylinderGeometry(20, 12, h * 1.04, 28), cx + o * h * .09, h / 2, cz, o * .18); plate(80, 56, 5); break; }
+    case 'cyl': add(new THREE.CylinderGeometry(19, 21, h - 5, 32), cx, (h - 5) / 2, cz); plate(58, 58, 5); break;
+    case 'thin': add(new THREE.BoxGeometry(19, h - 4, 19), cx, (h - 4) / 2, cz); plate(62, 62, 4); break;
+    case 'hairpin': { const a = Math.atan2(25, h), len = h / Math.cos(a); add(new THREE.CylinderGeometry(4, 4, len, 12), cx - 12.5, h / 2, cz, a); add(new THREE.CylinderGeometry(4, 4, len, 12), cx + 12.5, h / 2, cz, -a); plate(62, 44, 5); break; }
+    case 'caster': { const wr = Math.min(h * .42, 32); plate(52, 52, 6); add(new THREE.BoxGeometry(8, Math.max(1, h - 6 - wr), 30), cx, (h - 6 + wr) / 2, cz); const w = add(new THREE.CylinderGeometry(wr, wr, 18, 24), cx, wr, cz, Math.PI / 2, mat('dark')); w.rotation.set(0, 0, Math.PI / 2); break; }
     default: add(new THREE.BoxGeometry(45, h, 45), cx, h / 2, cz);
   }
 }
@@ -3335,13 +3349,15 @@ function handleThumb(h, hfId, facId) {
 function feetThumb(f, structId) {
   const key = `f|${f.id}|${structId}`; if (T.cache[key]) return T.cache[key];
   const r = thumbR(288, 176); if (!r) return null;
-  const sc = photoScene('#EFEBE5'); const dl = sc.userData.dl; dl.position.set(300, 700, 500); Object.assign(dl.shadow.camera, { left: -600, right: 600, top: 600, bottom: -600, near: 10, far: 2500 }); dl.shadow.camera.updateProjectionMatrix();
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshStandardMaterial({ color: lin('#CDB89B'), roughness: .9 })); floor.userData.own = true; floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; sc.add(floor);
-  const G = new THREE.Group(); sc.add(G); const L = { W: 520, D: 300, legs: 110 }; const mS = mat(structId);
-  bx(L.W, 160, L.D, mS, 0, L.legs, 0, G);
+  /* Le meme fond blanc que la vue du meuble : on choisit un pied, pas une ambiance de piece. Le coin de
+     caisson est cadre en entier, pied compris, avec de l'air autour — avant, il sortait du cadre. */
+  const sc = photoScene('#FFFFFF'); const dl = sc.userData.dl; dl.position.set(420, 760, 620); Object.assign(dl.shadow.camera, { left: -700, right: 700, top: 700, bottom: -700, near: 10, far: 2600 }); dl.shadow.camera.updateProjectionMatrix();
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshStandardMaterial({ color: lin('#F6F5F2'), roughness: .88 })); floor.userData.own = true; floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; sc.add(floor);
+  const G = new THREE.Group(); sc.add(G); const L = { W: 460, D: 300, legs: 120 }; const mS = mat(structId);
+  bx(L.W, 150, L.D, mS, 0, L.legs, 0, G);
   if (f.hidden) bx(L.W - 2 * f.inset, L.legs, 18, mS, f.inset, 0, L.D - 18 - f.inset, G);
-  else [20, L.W - 70].forEach((x) => [40, L.D - 90].forEach((z) => leg3D(G, f, L, mS, x, z, L.legs)));
-  const cam = new THREE.PerspectiveCamera(30, 288 / 176, 10, 5000); cam.position.set(-160, 230, 700); cam.lookAt(120, 110, 150);
+  else [16, L.W - 66].forEach((x) => [36, L.D - 86].forEach((z) => leg3D(G, f, L, mS, x, z, L.legs)));
+  const cam = new THREE.PerspectiveCamera(26, 288 / 176, 10, 5000); cam.position.set(-230, 250, 940); cam.lookAt(215, 112, 130);
   r.render(sc, cam); const url = T.cv.toDataURL('image/jpeg', .86); disposeScene(sc); T.cache[key] = url; return url;
 }
 function hwIcon(g, x, y, c) {
@@ -3596,7 +3612,7 @@ renderZones();
 show(-1);
 /* The build the phone is actually running, printed on the home screen. Three rounds were spent wondering
    whether a change had arrived at all; now the answer is on screen. */
-const BUILD = 'coteo-v9';
+const BUILD = 'coteo-v10';
 (() => { const t = $('#buildTag'); if (t) t.textContent = BUILD; })();
 // the first screen is ready: let the launch mark fade out rather than cut
 requestAnimationFrame(() => requestAnimationFrame(() => {
