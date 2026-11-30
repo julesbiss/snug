@@ -263,7 +263,9 @@ function specsFor(ctx) {
     const base = { zone: zi + 1, Wmax: Math.max(300, A - 10), Hmax: B, Cmax: C, raised, desk: desk.has(zi) };
     const pente = ctx.items.pente;
     if (ctx.project === 'escalier' && pente && pente !== 'aucune' && !raised && A >= 900) {
-      const hLow = clamp(num(ctx.items.h_bas, 900), 300, B), k = clamp(Math.round(A / 750), 2, 4), w = (A - 10) / k;
+      // le nombre de marches vient de la forme choisie ; a defaut, de la largeur
+      const mk = num(ctx.items.marches), k = mk ? clamp(Math.round(mk), 2, 6) : clamp(Math.round(A / 750), 2, 4);
+      const hLow = clamp(num(ctx.items.h_bas, 900), 300, B), w = (A - 10) / k;
       for (let j = 0; j < k; j++) {
         const lowEdge = pente === 'gauche' ? j * w : (k - j - 1) * w; // the lower edge of this slice, measured from the low side
         const hAt = hLow + (B - hLow) * (lowEdge / (A - 10));
@@ -272,6 +274,92 @@ function specsFor(ctx) {
     } else out.push(base);
   });
   return out;
+}
+
+/* ---------- un dressing de professionnel ----------
+   Le placement generique empile des niches dans chaque colonne : c'est juste pour une bibliotheque, et
+   c'est ce qui rendait les dressings amateurs — des penderies a l'air libre, des etageres en vrac.
+   Un dressing se construit autrement, et c'est le meme schema chez tous les fabricants : chaque colonne se
+   ferme sur toute sa hauteur, et c'est derriere la porte qu'on range.
+   — une colonne penderie : la tringle en haut ; si les vetements sont courts, des tiroirs caches dessous,
+     dans la place que les chemises laissent libre ;
+   — une colonne lingere : des tiroirs caches en bas, des etageres au-dessus pour les pulls et le linge ;
+   — au-dessus, si la hauteur le permet, un surmeuble a petites portes pour les valises et la couette.
+   Les trois propositions gardent ce schema et ne different que par le soin : deux tiroirs caches ou trois,
+   et des portes coulissantes en Optimale quand le dressing est assez large pour les justifier. */
+const ROD_MIN_H = 950, LONG_HANG = 1400;
+function proDressing(ctx, vi, mods) {
+  if (ctx.project !== 'dressing') return;
+  const it = ctx.items || {};
+  const extraShelves = Math.round(num(it.pulls) / 2) + num(it.chaussures) + num(it.linge) * 2;
+  mods.forEach((m) => {
+    const cols = m.colonnes.filter((c) => !c.knee && !c.vide);
+    if (!cols.length) return;
+    const runW = cols.reduce((a, c) => a + num(c.largeur_mm), 0);
+    const sliding = vi === 2 && runW >= 1500;
+    const front = sliding ? 'coulissant' : 'porte';
+    /* Les roles se distribuent d'apres ce qu'on veut ranger, pas d'apres le placement generique : celui-la
+       mettait une tringle partout et faisait disparaitre les pulls. Une colonne par penderie longue, une
+       par penderie courte, et au moins une lingere des qu'il y a des pulls, du linge ou des chaussures. */
+    const depthOk = num(m.profondeur_mm) >= 480;
+    const wantLin = extraShelves > 0 || num(it.tiroirs) > 0 ? Math.max(1, Math.round(extraShelves / 8)) : 0;
+    /* S'il manque une colonne pour loger toutes les penderies et la lingere, et que le mur le permet, on la
+       cree : quatre colonnes de 58 cm valent mieux que trois et une penderie oubliee. Seulement en panneaux
+       sur mesure — un caisson du commerce garde la largeur de son catalogue. */
+    const wantN = (depthOk ? num(it.penderie_l) + num(it.penderie_c) : 0) + wantLin;
+    if (m.fabrication !== 'caissons' && wantN > cols.length && cols.length === m.colonnes.length) {
+      const innerW = num(m.largeur_mm) - 2 * T, maxN = Math.max(1, Math.floor((innerW + T) / (450 + T)));
+      const n2 = Math.min(wantN, maxN);
+      if (n2 > cols.length) {
+        const w = (innerW - (n2 - 1) * T) / n2, Hin = cols[0].Hin;
+        m.colonnes = Array.from({ length: n2 }, () => ({ largeur_mm: R5(w), inner: w, Hin, cases: [], mod: m }));
+        cols.length = 0; m.colonnes.forEach((c) => cols.push(c));
+      }
+    }
+    const n = cols.length;
+    const nLin = Math.min(n, Math.max(wantLin, n - num(it.penderie_l) - num(it.penderie_c)));
+    const nLong = depthOk ? Math.min(num(it.penderie_l), n - nLin) : 0;
+    const nShort = depthOk ? Math.min(num(it.penderie_c), n - nLin - nLong) : 0;
+    const roles = [...Array(nLong).fill('long'), ...Array(Math.ceil((n - nLong - nShort) / 2)).fill('lin'),
+      ...Array(nShort).fill('short'), ...Array(Math.floor((n - nLong - nShort) / 2)).fill('lin')].slice(0, n);
+    while (roles.length < n) roles.push('lin');
+    const lingeres = roles.filter((r) => r === 'lin').length || 1;
+    cols.forEach((c, i) => {
+      const Hin = c.Hin, role = Hin < ROD_MIN_H ? 'lin' : roles[i];
+      const top = Hin >= 2000 ? R5(clamp(Hin * .17, 320, 460)) : 0;   // le surmeuble
+      const main = R5(Hin - (top ? top + T : 0));
+      const cases = [];
+      if (role === 'long' || role === 'short') {
+        // sous des chemises de 100 cm, il reste la place de tiroirs ; sous des robes, non
+        const nD = role === 'long' ? 0 : clamp(Math.floor((main - 1050) / 240), 0, vi === 0 ? 2 : 3);
+        const k = { hauteur_mm: main, type: front, contenu: role === 'long' ? 'penderie longue' : (nD ? 'penderie + tiroirs' : 'penderie'), tringle: true, _filler: 0 };
+        if (nD) k.inner = { drawers: nD, shelves: 0 };
+        cases.push(k);
+      } else {
+        const nD = vi === 0 ? 2 : 3;
+        const nS = clamp(Math.round((main - nD * 250) / 330) + Math.round(extraShelves / lingeres / 3), 2, 5);
+        cases.push({ hauteur_mm: main, type: front, contenu: 'lingère', inner: { drawers: nD, shelves: nS }, _filler: 0 });
+      }
+      if (top) cases.push({ hauteur_mm: top, type: 'porte', contenu: 'surmeuble', _filler: 0 });
+      c.cases = cases;
+    });
+    m._pro = { cols: cols.length, rods: cols.filter((c) => c.cases[0].tringle).length, sliding,
+      drawers: cols.reduce((a, c) => a + num(c.cases[0].inner && c.cases[0].inner.drawers), 0),
+      shelves: cols.reduce((a, c) => a + num(c.cases[0].inner && c.cases[0].inner.shelves), 0),
+      tops: cols.filter((c) => c.cases.length > 1).length };
+  });
+}
+function proDressingText(mods) {
+  const t = mods.reduce((a, m) => { const p = m._pro; if (!p) return a; Object.keys(p).forEach((k) => { if (typeof p[k] === 'number') a[k] = (a[k] || 0) + p[k]; }); a.sliding = a.sliding || p.sliding; return a; }, {});
+  if (!t.cols) return '';
+  const lin = t.cols - t.rods, out = [];
+  if (t.rods) out.push(`${t.rods} penderie${t.rods > 1 ? 's' : ''}`);
+  if (lin) out.push(`${lin} lingère${lin > 1 ? 's' : ''}`);
+  const inside = [];
+  if (t.drawers) inside.push(`${t.drawers} tiroirs cachés`);
+  if (t.shelves) inside.push(`${t.shelves} étagères`);
+  const cols = `${t.cols} colonne${t.cols > 1 ? 's' : ''} fermée${t.cols > 1 ? 's' : ''} ${t.sliding ? 'par des portes coulissantes' : 'par des portes'} : ${joinFr(out)}`;
+  return `${cols}${inside.length ? `, avec ${joinFr(inside)} derrière les façades` : ''}${t.tops ? `, et un surmeuble pour les valises` : ''}`;
 }
 
 /* ---------- one variant ---------- */
@@ -302,6 +390,7 @@ function buildVariant(ctx, vi) {
     if (!r.unplaced.length || !r.canGrow) break;
     extra++;
   }
+  proDressing(ctx, vi, mods);
   let caissonFix = null;
   if (fellBack) {
     // Which measure blocks the ready-made cabinets, and the nearest values that would let one in: the user
@@ -362,7 +451,8 @@ function buildVariant(ctx, vi) {
   const structTxt = allCais && nCais ? `${nCais} caisson${nCais > 1 ? 's' : ''} ${sysUsed.join(' et ')}` : anyPanels && mods.some((m) => m.fabrication === 'caissons')
     ? `Caissons ${sysUsed.join(' et ')} et panneaux sur mesure` : `Structure en ${FIN_NAMES[fin.structure] || fin.structure} découpée aux cotes exactes`;
   const tops = itemsOf(ctx.project).filter((it) => it.kind === 'top' && num(ctx.items[it.id]) > 0).map((it) => it.nom.toLowerCase());
-  const resume = `${structTxt}, plateau ${FIN_NAMES[fin.plateau] || fin.plateau}${ctx.project === 'bureau' ? ' pour le plan de travail' : ''} : ${contentText(placed, mods)}${tops.length ? `, ${joinFr(tops)} sur le dessus` : ''}.`;
+  const proTxt = ctx.project === 'dressing' ? proDressingText(mods) : '';
+  const resume = `${structTxt}, plateau ${FIN_NAMES[fin.plateau] || fin.plateau}${ctx.project === 'bureau' ? ' pour le plan de travail' : ''} : ${proTxt || contentText(placed, mods)}${tops.length ? `, ${joinFr(tops)} sur le dessus` : ''}.`;
 
   const fronts = mods.reduce((n, m) => n + m.colonnes.reduce((a, c) => a + c.cases.filter((k) => k.type !== 'ouvert').length, 0), 0);
   const parts = mods.reduce((n, m) => n + m.colonnes.reduce((a, c) => a + c.cases.length, 0) + m.colonnes.length + 4, 0);
@@ -397,7 +487,7 @@ function contentText(slots, mods) {
 }
 function clean(m) {
   const o = { ...m }; Object.keys(o).forEach((k) => { if (k[0] === '_') delete o[k]; });
-  o.colonnes = m.colonnes.map((c) => { const r = { largeur_mm: c.largeur_mm, ref: c.ref || '', cases: c.cases.map((k) => { const q = { hauteur_mm: k.hauteur_mm, type: k.type, contenu: k.contenu }; if (k.tringle) q.tringle = true; return q; }) }; if (c.vide) r.vide = true; return r; });
+  o.colonnes = m.colonnes.map((c) => { const r = { largeur_mm: c.largeur_mm, ref: c.ref || '', cases: c.cases.map((k) => { const q = { hauteur_mm: k.hauteur_mm, type: k.type, contenu: k.contenu }; if (k.tringle) q.tringle = true; if (k.inner) q.inner = { ...k.inner }; return q; }) }; if (c.vide) r.vide = true; return r; });
   return o;
 }
 

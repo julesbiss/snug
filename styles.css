@@ -910,8 +910,7 @@ body.celledit .coach{display:none}
 .modeseg button[aria-pressed="true"]{background:var(--ink);color:var(--on-ink)}
 .modeseg button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 /* En mode dimensions, les pastilles crayon s'effacent : un seul type de repère à la fois. */
-body.sizing .spots{opacity:0;pointer-events:none}
-.spots{transition:opacity .18s ease}
+body.sizing .spots{visibility:hidden;pointer-events:none}   /* immédiat : un fondu traîne dès que la 3D occupe le processeur */
 
 /* ================= la couleur sous le verre =================
    Les quatre couleurs de la marque, très diluées, posées au fond de l'écran et fixes. On ne les voit pas

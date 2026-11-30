@@ -184,3 +184,36 @@ body.cfg:not(.longpane) .navbar{top:calc(env(safe-area-inset-top,0px) + var(--st
 .zonetip{padding:10px 14px;border-radius:999px;background-color:var(--g-fill-hi);border:1px solid var(--g-rim);
   box-shadow:var(--g-edge),0 6px 16px rgba(17,54,62,.08);color:var(--soft-fg);margin-top:0}
 .zonetip b{color:var(--ink)}
+
+/* ---------------------------------------------------------------- les formes pré-proposées */
+/* Une rangée qu'on fait défiler du pouce, chaque forme dessinée à l'échelle de ses propres cotes : on
+   reconnaît « cinq marches » ou « quatre colonnes » avant d'avoir lu le nom. */
+.shapes{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;margin-inline:-18px;padding:4px 18px 10px;scrollbar-width:none}
+.shapes::-webkit-scrollbar{display:none}
+.shp{all:unset;cursor:pointer;flex:0 0 132px;scroll-snap-align:start;box-sizing:border-box;display:flex;flex-direction:column;gap:3px;
+  padding:10px 10px 12px;border-radius:var(--r-lg);background-image:var(--g-sheen);background-color:var(--g-fill);
+  border:1px solid var(--g-rim);box-shadow:var(--g-edge),var(--g-cast);
+  transition:transform .18s cubic-bezier(.3,1.6,.5,1),box-shadow .25s,background .25s}
+.shp:active{transform:scale(.955)}
+.shp b{font-size:13.5px;font-weight:650;color:var(--ink);margin-top:4px}
+.shp span{font-size:11.5px;color:var(--muted);font-family:var(--f-num)}
+.shsvg{display:block;width:100%;height:auto;border-radius:12px;background:rgba(255,255,255,.55)}
+.shsvg .sfl{stroke:rgba(17,54,62,.25);stroke-width:1.2}
+.shsvg .sbx{fill:rgba(54,112,114,.16);stroke:#11363E;stroke-width:1.4}
+.shsvg .sdv{stroke:#11363E;stroke-width:.9;opacity:.55}
+.shsvg .sst{fill:none;stroke:#FA4800;stroke-width:1.8;stroke-linejoin:round}
+.shsvg .sdim{stroke:#FA4800;stroke-width:1;stroke-dasharray:2 2}
+.shp[aria-pressed="true"]{background:var(--g-pick);border-color:rgba(255,255,255,.3);box-shadow:var(--g-pick-glow)}
+.shp[aria-pressed="true"] b{color:#fff}
+.shp[aria-pressed="true"] span{color:rgba(255,255,255,.7)}
+.shp[aria-pressed="true"] .shsvg{background:rgba(255,255,255,.92)}
+#slopeSeg .useg button{min-width:0;padding:0 10px;font-size:10.5px}
+.opt-tag{font-family:var(--f-ui);text-transform:none;letter-spacing:0;font-weight:500;font-size:11.5px;color:var(--muted);margin-left:4px}
+.slope{display:flex;flex-direction:column;gap:8px}
+.slopebtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.slopebtns button{all:unset;cursor:pointer;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 12px;
+  border-radius:var(--r-md);font-weight:600;font-size:13.5px;color:var(--ink);background-image:var(--g-sheen);background-color:var(--g-fill);
+  border:1px solid var(--g-rim);box-shadow:var(--g-edge),var(--g-cast);transition:transform .18s cubic-bezier(.3,1.6,.5,1),background .25s,box-shadow .25s}
+.slopebtns button:active{transform:scale(.955)}
+.slopebtns button[aria-pressed="true"]{background:var(--g-pick);color:#fff;border-color:rgba(255,255,255,.3);box-shadow:var(--g-pick-glow)}
+.slopebtns button svg{color:#FA4800}

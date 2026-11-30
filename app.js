@@ -87,6 +87,92 @@ const PROJECTS = [['tv', 'Meuble TV', 'Bas, multimédia', 'M4 30h40v8H4z M8 38v3
   ['escalier', 'Sous escalier', 'Placard, tiroirs', 'M6 42h36V8 M6 42v-8h9v-8h9v-8h9v-8h9 M14 42V34'],
   ['bureau', 'Bureau', 'Plan + rangements', 'M4 18h40 M8 18v22 M40 18v22 M28 18v22 M28 26h12 M28 33h12 M18 8h8v10'],
   ['autre', 'Autre projet', 'Étagères, tiroirs, placard', 'M8 8h32v32H8z M8 24h32 M24 8v32 M14 30h4 M30 30h4']];
+/* ================= les formes pre-proposees =================
+   Choisir « dressing » ne suffit pas a dessiner un dressing : il faut savoir lequel. Chaque type arrive
+   donc avec ses formes courantes, de la plus simple a la plus grande — en crescendo — et chacune porte
+   ses cotes types et son contenu type. La zone part de la forme choisie au lieu d'une boite vide, et la
+   premiere proposition est deja celle qu'un professionnel aurait faite. On corrige ensuite avec ses
+   propres mesures.
+   Une forme, c'est une ou plusieurs zones : x depuis la gauche et D depuis le sol, en millimetres. */
+const SHAPES = {
+  tv: [
+    { id: 'tv_long', nom: 'Bas et long', hint: '2 m, sur pieds', zones: [{ x: 0, A: 2000, B: 500, C: 420, D: 0 }],
+      items: { tv: 1, box: 1, ampli: 1, tiroirs: 2, vinyles: 1, robot: 1 } },
+    { id: 'tv_compact', nom: 'Compact', hint: '1,40 m', zones: [{ x: 0, A: 1400, B: 600, C: 400, D: 0 }],
+      items: { tv: 1, box: 1, tiroirs: 2, robot: 1 } },
+    { id: 'tv_suspendu', nom: 'Suspendu', hint: 'fixé au mur, 25 cm du sol', zones: [{ x: 0, A: 1800, B: 400, C: 380, D: 250 }],
+      items: { tv: 1, box: 1, console: 1, tiroirs: 2 } },
+    { id: 'tv_colonnes', nom: 'Avec colonnes', hint: 'bas + 2 colonnes', zones: [{ x: 0, A: 450, B: 1900, C: 350, D: 0 }, { x: 470, A: 1800, B: 500, C: 420, D: 0 }, { x: 2290, A: 450, B: 1900, C: 350, D: 0 }],
+      items: { tv: 1, box: 1, ampli: 1, tiroirs: 2, livres: 4, deco: 2 } }],
+  dressing: [
+    { id: 'dr_2', nom: '2 colonnes', hint: '1,20 m', zones: [{ x: 0, A: 1200, B: 2400, C: 600, D: 0 }],
+      items: { penderie_c: 1, pulls: 3, tiroirs: 2, valises: 1 } },
+    { id: 'dr_3', nom: '3 colonnes', hint: '1,80 m', zones: [{ x: 0, A: 1800, B: 2400, C: 600, D: 0 }],
+      items: { penderie_l: 1, penderie_c: 1, pulls: 3, tiroirs: 3, chaussures: 1, valises: 1 } },
+    { id: 'dr_4', nom: '4 colonnes', hint: '2,40 m', zones: [{ x: 0, A: 2400, B: 2500, C: 600, D: 0 }],
+      items: { penderie_l: 1, penderie_c: 2, pulls: 4, tiroirs: 4, chaussures: 1, valises: 1 } },
+    { id: 'dr_5', nom: 'Grand dressing', hint: '3 m et plus', zones: [{ x: 0, A: 3000, B: 2500, C: 600, D: 0 }],
+      items: { penderie_l: 1, penderie_c: 2, pulls: 6, tiroirs: 6, chaussures: 2, linge: 1, valises: 2 } }],
+  escalier: [
+    { id: 'esc_3', nom: '3 marches', hint: '1,80 m', zones: [{ x: 0, A: 1800, B: 2200, C: 600, D: 0 }], steps: 3,
+      items: { marches: 3, pente: 'gauche', h_bas: 900, aspirateur: 1, chaussures: 2, tiroirs: 2 } },
+    { id: 'esc_4', nom: '4 marches', hint: '2,40 m', zones: [{ x: 0, A: 2400, B: 2300, C: 600, D: 0 }], steps: 4,
+      items: { marches: 4, pente: 'gauche', h_bas: 800, aspirateur: 1, manteaux: 1, chaussures: 2, tiroirs: 2 } },
+    { id: 'esc_5', nom: '5 marches', hint: '3 m', zones: [{ x: 0, A: 3000, B: 2400, C: 650, D: 0 }], steps: 5,
+      items: { marches: 5, pente: 'gauche', h_bas: 700, aspirateur: 1, manteaux: 1, chaussures: 3, tiroirs: 3, etageres: 2 } },
+    { id: 'esc_plat', nom: 'Sans pente', hint: 'sous un palier', zones: [{ x: 0, A: 1600, B: 1100, C: 600, D: 0 }],
+      items: { pente: 'aucune', tiroirs: 3, chaussures: 2, etageres: 1 } }],
+  biblio: [
+    { id: 'bib_haute', nom: 'Pleine hauteur', hint: '1,80 × 2,20 m', zones: [{ x: 0, A: 1800, B: 2200, C: 320, D: 0 }],
+      items: { livres: 6, poches: 3, beaux: 2, deco: 2, ferme: 2 } },
+    { id: 'bib_basse', nom: 'Basse', hint: 'à hauteur d’appui', zones: [{ x: 0, A: 1600, B: 900, C: 320, D: 0 }],
+      items: { livres: 3, beaux: 1, vinyles: 1, tiroirs: 2 } },
+    { id: 'bib_porte', nom: 'Autour d’une porte', hint: 'deux colonnes et un pont', zones: [{ x: 0, A: 700, B: 2200, C: 300, D: 0 }, { x: 720, A: 900, B: 420, C: 300, D: 1780 }, { x: 1640, A: 700, B: 2200, C: 300, D: 0 }],
+      items: { livres: 8, poches: 4, beaux: 2, deco: 2 } }],
+  bureau: [
+    { id: 'bur_droit', nom: 'Bureau droit', hint: '1,40 m', zones: [{ x: 0, A: 1400, B: 750, C: 600, D: 0 }],
+      items: { tiroirs: 3, livres: 1 } },
+    { id: 'bur_long', nom: 'Bureau long', hint: '2 m, deux caissons', zones: [{ x: 0, A: 2000, B: 750, C: 650, D: 0 }],
+      items: { tiroirs: 4, classeurs: 1, imprimante: 1 } },
+    { id: 'bur_haut', nom: 'Bureau + étagère', hint: 'rangement au-dessus', zones: [{ x: 0, A: 1600, B: 750, C: 600, D: 0 }, { x: 0, A: 1600, B: 500, C: 300, D: 1350 }],
+      items: { tiroirs: 3, livres: 3 } }],
+  autre: [
+    { id: 'aut_bas', nom: 'Meuble bas', hint: '1,20 m', zones: [{ x: 0, A: 1200, B: 850, C: 420, D: 0 }],
+      items: { etageres: 2, tiroirs: 2, ferme: 1 } },
+    { id: 'aut_haut', nom: 'Meuble haut', hint: '2 m de haut', zones: [{ x: 0, A: 1000, B: 2000, C: 420, D: 0 }],
+      items: { etageres: 4, tiroirs: 2, ferme: 2 } },
+    { id: 'aut_mural', nom: 'Mural', hint: 'fixé au mur', zones: [{ x: 0, A: 1200, B: 600, C: 300, D: 1400 }],
+      items: { etageres: 3, deco: 1 } }],
+};
+const shapesOf = (p) => SHAPES[p] || SHAPES.autre;
+/* La silhouette d'une forme, dessinee a l'echelle de ses propres cotes : on reconnait d'un coup d'oeil
+   « trois colonnes » ou « cinq marches », mieux qu'avec un nom. */
+function shapeSVG(sh, pente) {
+  const zs = sh.zones, W = Math.max(...zs.map((z) => z.x + z.A)), H = Math.max(...zs.map((z) => z.D + z.B));
+  const VW = 120, VH = 78, pad = 6, s = Math.min((VW - 2 * pad) / W, (VH - 2 * pad - 4) / H);
+  const ox = (VW - W * s) / 2, floor = VH - pad, out = [];
+  out.push(`<line x1="4" y1="${floor}" x2="${VW - 4}" y2="${floor}" class="sfl"/>`);
+  zs.forEach((z) => {
+    const x = ox + z.x * s, w = z.A * s, h = z.B * s, y = floor - (z.D + z.B) * s;
+    if (sh.steps) {
+      // sous l'escalier : des tranches qui montent avec les marches, et la ligne de l'escalier au-dessus
+      const k = sh.steps, hb = (num(sh.items.h_bas) || 900) * s, left = (pente || 'gauche') === 'gauche';
+      for (let j = 0; j < k; j++) {
+        const lo = left ? j : k - 1 - j, hj = hb + (h - hb) * ((lo + .5) / k), xj = x + j * w / k;
+        out.push(`<rect x="${(xj + .6).toFixed(1)}" y="${(floor - hj).toFixed(1)}" width="${(w / k - 1.2).toFixed(1)}" height="${hj.toFixed(1)}" rx="1.5" class="sbx"/>`);
+      }
+      const pts = []; for (let j = 0; j <= k; j++) { const lo = left ? j : k - j, hj = hb + (h - hb) * (lo / k) + 6; pts.push(`${(x + j * w / k).toFixed(1)},${(floor - hj).toFixed(1)}`); }
+      out.push(`<polyline points="${pts.join(' ')}" class="sst"/>`);
+      return;
+    }
+    out.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="2" class="sbx"/>`);
+    // les colonnes, a peu pres comme le moteur les coupera
+    const n = Math.max(1, Math.round(z.A / (z.B > 1500 ? 600 : 700)));
+    for (let i = 1; i < n; i++) out.push(`<line x1="${(x + w * i / n).toFixed(1)}" y1="${(y + 2).toFixed(1)}" x2="${(x + w * i / n).toFixed(1)}" y2="${(y + h - 2).toFixed(1)}" class="sdv"/>`);
+    if (z.D > 0) out.push(`<line x1="${(x + w / 2).toFixed(1)}" y1="${(y + h + 2).toFixed(1)}" x2="${(x + w / 2).toFixed(1)}" y2="${(floor - 2).toFixed(1)}" class="sdim"/>`);
+  });
+  return `<svg viewBox="0 0 ${VW} ${VH}" class="shsvg" aria-hidden="true">${out.join('')}</svg>`;
+}
 const ICON = (d, s = 28) => `<svg width="${s}" height="${s}" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const HANGER = 'M24 8a3 3 0 1 1 3 3l-3 2 M24 13L8 22h32z';
 const ITEM_ICONS = {
@@ -876,8 +962,60 @@ function chipButtons(el, list, set) {
     b.onclick = () => { set.has(name) ? set.delete(name) : set.add(name); b.setAttribute('aria-pressed', String(set.has(name))); }; el.appendChild(b);
   });
 }
+/* Les formes du type choisi. La premiere est deja prise : on peut passer a l'etape suivante sans rien
+   toucher et obtenir un meuble sense. */
+function renderShapes() {
+  const box = $('#shapes'); if (!box) return;
+  const list = shapesOf(S.project);
+  // un nouveau projet part de la premiere forme, contenu compris : rien a toucher pour un meuble sense
+  if (!S.shape || !list.some((x) => x.id === S.shape)) applyShape(list[0].id, true);
+  const pente = (curItems().pente) || 'gauche';
+  box.innerHTML = list.map((sh) => `<button type="button" class="shp" data-id="${sh.id}" aria-pressed="${sh.id === S.shape}">
+    ${shapeSVG(sh, pente)}<b>${escH(sh.nom)}</b><span>${escH(sh.hint)}</span></button>`).join('');
+  box.querySelectorAll('.shp').forEach((b) => { b.onclick = () => { applyShape(b.dataset.id); renderShapes(); renderItems(); tap(10); }; });
+  // sous un escalier, il faut aussi savoir de quel cote il descend
+  const cur = list.find((x) => x.id === S.shape), sl = $('#slopeSeg');
+  sl.innerHTML = cur && cur.steps ? `<div class="slope" role="group" aria-label="De quel côté l'escalier descend"><span class="ulab">L’escalier descend</span>
+    <div class="slopebtns"><button type="button" data-p="gauche" aria-pressed="${pente === 'gauche'}"><svg width="22" height="16" viewBox="0 0 22 16" aria-hidden="true"><path d="M1 15V12h5V8h5V4h5V1h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>vers la gauche</button>
+    <button type="button" data-p="droite" aria-pressed="${pente === 'droite'}">vers la droite<svg width="22" height="16" viewBox="0 0 22 16" aria-hidden="true"><path d="M21 15V12h-5V8h-5V4h-5V1H1" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button></div></div>` : '';
+  sl.querySelectorAll('button').forEach((b) => { b.onclick = () => { curItems().pente = b.dataset.p; renderShapes(); renderItems(); tap(8); }; });
+}
+/* Appliquer une forme : son contenu type remplace celui du type, et ses zones remplacent celles qu'on
+   n'a pas encore touchees. Une zone deja ajustee a la main n'est jamais ecrasee en silence. */
+function applyShape(id, quiet) {
+  const sh = shapesOf(S.project).find((x) => x.id === id); if (!sh) return;
+  S.shape = id;
+  const d = ENG.defaults(S.project); ENG.itemsOf(S.project).forEach((i) => { if (i.kind !== 'choice' && i.kind !== 'number') d[i.id] = 0; });
+  const keepPente = S.itemsBy[S.project] && S.itemsBy[S.project].pente;
+  S.itemsBy[S.project] = { ...d, ...sh.items };
+  if (sh.steps && keepPente && keepPente !== 'aucune') S.itemsBy[S.project].pente = keepPente;
+  if (S.zonesTouched && S.zones.length) { if (!quiet) toast('Forme choisie · vos zones dessinées sont gardées'); return; }
+  S.zones = zonesFromShape(sh); S.sel = 0; S.fromShape = id;
+}
+// Les zones d'une forme, posees sur la photo a l'echelle les unes des autres, le pied au sol.
+function zonesFromShape(sh) {
+  const cv = $('#cv1'), CW = (cv && cv.width) || 1000, CH = (cv && cv.height) || 700;
+  const W = Math.max(...sh.zones.map((z) => z.x + z.A)), H = Math.max(...sh.zones.map((z) => z.D + z.B));
+  const k = Math.min(.82 * CW / W, .74 * CH / H), floor = .9, x0 = (1 - W * k / CW) / 2;
+  const photo = S.photo && !S.example;
+  return sh.zones.map((z) => {
+    const w = z.A * k / CW, h = z.B * k / CH, x = x0 + z.x * k / CW, y = floor - (z.D + z.B) * k / CH;
+    // sans photo, les cotes de la forme sont les cotes du meuble ; avec une photo, ce sont des reperes,
+    // et une seule vraie mesure suffit a recaler le reste
+    const extra = photo ? { est: { A: z.A, B: z.B, C: z.C } } : { A: z.A, B: z.B, C: z.C, man: { A: true, B: true, C: true } };
+    const zz = rectZone(clamp(x, 0, 1 - w), clamp(y, 0, 1 - h), w, h, { D: z.D, ...extra });
+    return zz;
+  });
+}
 function renderOptions() {
-  optButtons($('#projects'), PROJECTS, (id) => S.project === id, (id) => { S.project = id; renderItems(); }, (id) => `previews/${id}.jpg`);
+  optButtons($('#projects'), PROJECTS, (id) => S.project === id, (id) => {
+    const changed = S.project !== id; S.project = id;
+    if (changed || !S.shape || !shapesOf(id).some((x) => x.id === S.shape)) applyShape(shapesOf(id)[0].id, true);
+    renderItems(); renderShapes();
+    // le type choisi, la suite logique est sa forme : on l'amene sous les yeux plutot que de la laisser sous la ligne de flottaison
+    if (changed) setTimeout(() => { const sb = $('#shapeBox'); if (sb) sb.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 120);
+  }, (id) => `previews/${id}.jpg`);
+  renderShapes();
   optButtons($('#ambiances'), ENG.AMBIANCES, (id) => S.ambiance === id, (id) => { S.ambiance = id; });
   optButtons($('#fabs'), FABS, (id) => S.fab === id, (id) => { S.fab = id; });
   optButtons($('#levels'), LEVELS, (id) => S.level === id, (id) => { S.level = id; });
@@ -930,7 +1068,9 @@ function show(step) {
   $('#nextBtn').textContent = step === 3 ? 'Voir mes 3 meubles' : (step === 4 ? 'Nouveau projet' : 'Continuer');
   $('#backBtn').textContent = 'Retour';
   if (step === 0) drawPhoto($('#cv0'));
-  if (step === 1) { if (!S.zones.length) { const r = presetRect(); S.zones.push(rectZone(r.x, r.y, r.w, r.h)); S.sel = 0; } setDrawing(false); renderZones(); requestAnimationFrame(drawCotes); }
+  if (step === 1) {
+    if (!S.zones.length) { const sh = shapesOf(S.project).find((x) => x.id === S.shape) || shapesOf(S.project)[0]; S.zones = zonesFromShape(sh); S.sel = 0; }
+    setDrawing(false); renderZones(); requestAnimationFrame(drawCotes); }
   if (step === 2) renderItems();
   document.body.classList.toggle('cfg', step === 4); if (step !== 4) document.body.classList.remove('celledit', 'longpane');
   if (step === 4 && currentProp()) renderResult(); else stopLoop();
@@ -960,7 +1100,7 @@ function newProject() {
 }
 // a brand-new project: nothing kept from the previous one (photo, zones, objects)
 function startNew(type) {
-  S.f35 = 0; S.adj = { x: 0, y: 0, s: 1 }; S.zones = []; S.sel = 0; S.zonesTouched = false; S.itemsBy = {}; S.customBy = {}; S.aiNotes = []; S.genZones = null; S.active = -1; S.custom = [null, null, null]; E.state = {}; E.framed = false;
+  S.f35 = 0; S.adj = { x: 0, y: 0, s: 1 }; S.zones = []; S.sel = 0; S.zonesTouched = false; S.itemsBy = {}; S.shape = null; S.fromShape = null; S.customBy = {}; S.aiNotes = []; S.genZones = null; S.active = -1; S.custom = [null, null, null]; E.state = {}; E.framed = false;
   if (type) S.project = type;
   renderAiNotes(); renderOptions(); setPhoto(examplePhoto(), true); newProject();
 }
@@ -2282,7 +2422,11 @@ function nestPieces(list, SH) {
 function cutPlans(p, cu, N) {
   const out = [], by = (role) => N.parts.filter((x) => x.role === role);
   const grp = (sheet, what, pieces) => { if (sheet && pieces.length) out.push({ sheet, what, boards: nestPieces(pieces, sheet), pieces }); };
-  grp(SHEETS[sheetKey(cu.structure)], 'Structure', by('struct').map((x) => facePiece(x)));
+  /* Un tiroir cache, c'est cinq panneaux, pas un bloc : sans ca, un dressing a neuf tiroirs caches
+     annoncait neuf pieces a decouper la ou il en faut quarante-cinq. */
+  const struct = by('struct'), hidden = struct.filter((x) => x.o && x.o.kind === 'drawer');
+  grp(SHEETS[sheetKey(cu.structure)], 'Structure', struct.filter((x) => !hidden.includes(x)).map((x) => facePiece(x)));
+  if (hidden.length) grp(SHEETS.ply12, 'Tiroirs cachés', hidden.flatMap(drawerPanels));
   if (!p.systeme) grp(SHEETS[sheetKey(cu.facades)], 'Façades', by('facade').map((x) => facePiece(x)));
   grp(SHEETS.ply5, 'Dos', by('dos').map((x) => facePiece(x)));
   const boxes = by('tiroirbox'); if (boxes.length) grp(SHEETS.ply12, 'Caissons de tiroir', boxes.flatMap(drawerPanels));
@@ -3476,7 +3620,9 @@ function buildGrips() {
     const cais = o.m.fabrication === 'caissons';
     if (cais && !caisSys(o.m)) return;                                   // no catalogue to snap to: better no handle than a wrong list
     const knee = (o.m.colonnes || []).some((c) => c && c.vide);           // a desk's knee hole sets the width
-    [['w', 'Élargir ou rétrécir'], ['h', 'Monter ou baisser le dessus']].forEach(([axis, label]) => {
+    /* Le contour aussi est une cote : ses fleches vivent dans le mode Cotes. Sur un meuble a cinq modules,
+       elles faisaient dix reperes sombres par-dessus les crayons. En mode Cases, on ne voit que les crayons. */
+    (S.stageMode === 'size' ? [['w', 'Élargir ou rétrécir'], ['h', 'Monter ou baisser le dessus']] : []).forEach(([axis, label]) => {
       if (axis === 'w' && cais && knee) return;
       const b = document.createElement('button'); b.type = 'button'; b.className = 'grip grip-' + axis; b.setAttribute('aria-label', label);
       b.innerHTML = axis === 'w' ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M7 8l-4 4 4 4M17 8l4 4-4 4"/></svg>'
@@ -3506,7 +3652,7 @@ function setStageMode(m) {
   document.body.classList.toggle('sizing', S.stageMode === 'size');
   const h = $('#hint3d');
   if (h) h.innerHTML = S.stageMode === 'size'
-    ? '<b>Tirez une séparation</b> pour la déplacer · la case voisine suit, les cotes hors tout ne bougent pas'
+    ? '<b>Tirez une flèche</b> pour changer une cote · une séparation, et la case voisine suit'
     : '<b>Touchez un crayon</b> pour modifier une case · 1 doigt pour tourner, 2 pour zoomer';
   if (S.stageMode === 'size' && S.selCell) closeCell();
   buildGrips(); placeSpots(true); tap(8);
@@ -4134,7 +4280,7 @@ renderZones();
 show(-1);
 /* The build the phone is actually running, printed on the home screen. Three rounds were spent wondering
    whether a change had arrived at all; now the answer is on screen. */
-const BUILD = 'coteo-v18';
+const BUILD = 'coteo-v19';
 (() => { const t = $('#buildTag'); if (t) t.textContent = BUILD; })();
 // the first screen is ready: let the launch mark fade out rather than cut
 requestAnimationFrame(() => requestAnimationFrame(() => {
