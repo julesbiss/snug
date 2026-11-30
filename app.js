@@ -268,9 +268,9 @@ function bgCanvas() {
   /* Le mur fait quatorze metres de large pour cinq de haut, et la vue n'en montre qu'une bande basse :
      les couleurs sont donc posees la, au ras du sol, sinon elles tombent hors cadre. En canvas, y = 1
      est le bas de la texture. */
-  wash(.06, .95, .62, '54,112,114', .30);   // teal, a gauche
-  wash(.94, .95, .62, '250,72,0', .32);     // orange, a droite
-  wash(.50, 1.04, .52, '200,190,181', .20); // greige, au ras du sol
+  wash(.06, .95, .62, '54,112,114', .46);   // teal, a gauche
+  wash(.94, .95, .62, '250,72,0', .48);     // orange, a droite
+  wash(.50, 1.04, .52, '200,190,181', .30); // greige, au ras du sol
   TEX._bg = c; return c;
 }
 function haloCanvas() {
@@ -3571,8 +3571,11 @@ function sepDrag(b, o, g) {
     const i = st.i;
     const pitch = g.pitch || 10;
     let a = Math.round((st.sizes[i] + d) / pitch) * pitch;
-    if (Math.abs(a - st.both / 2) < Math.max(14, pitch)) a = Math.round(st.both / 2);   // le cran de l'egalite
+    if (Math.abs(a - st.both / 2) < Math.max(14, pitch)) a = Math.round(st.both / 2 / pitch) * pitch;   // le cran de l'egalite
     a = clamp(a, st.min, st.both - st.min);
+    /* Une etagere de caisson se pose dans un trou, pas entre deux : la valeur bornee doit elle aussi
+       retomber sur le pas des percages, sinon la butee laisse l'etagere dans le vide. */
+    if (pitch > 10) a = clamp(Math.round(a / pitch) * pitch, Math.ceil(st.min / pitch) * pitch, Math.floor((st.both - st.min) / pitch) * pitch);
     const b2 = Math.round(st.both - a);
     if (st.lit !== a) { tap(a === Math.round(st.both / 2) ? 14 : 7); st.lit = a; }
     const next = st.sizes.slice(); next[i] = a; next[i + 1] = b2;
@@ -4027,7 +4030,7 @@ renderZones();
 show(-1);
 /* The build the phone is actually running, printed on the home screen. Three rounds were spent wondering
    whether a change had arrived at all; now the answer is on screen. */
-const BUILD = 'coteo-v16';
+const BUILD = 'coteo-v17';
 (() => { const t = $('#buildTag'); if (t) t.textContent = BUILD; })();
 // the first screen is ready: let the launch mark fade out rather than cut
 requestAnimationFrame(() => requestAnimationFrame(() => {

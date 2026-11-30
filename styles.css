@@ -810,9 +810,9 @@ body.celledit .coach{display:none}
 
 /* Les poignées de séparation : discrètes, posées sur la séparation elle-même, et assez différentes des
    pastilles crayon pour qu'on ne les confonde pas — une barre, pas un rond. */
-.grip.sep{width:30px;height:20px;min-width:0;border-radius:10px;background:var(--glass);border:1px solid var(--glass-line);
+.grip.sep{width:38px;height:27px;min-width:0;border-radius:10px;background:var(--glass);border:1px solid var(--glass-line);
   color:var(--ink);box-shadow:0 2px 10px rgba(17,54,62,.14);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
-.grip.sep-row{width:20px;height:30px}
+.grip.sep-row{width:27px;height:38px}
 .grip.sep.on{background:var(--ink);color:var(--on-ink);border-color:var(--ink);transform-origin:center}
 
 /* Les obstacles du mur : marqués sur la photo, listés sous la zone. Le ton est celui d'un relevé —
@@ -900,8 +900,13 @@ body.celledit .coach{display:none}
              radial-gradient(52% 58% at 80% 24%,rgba(54,112,114,.13),rgba(54,112,114,0) 72%)}
 
 /* Le sélecteur de mode, posé sur la 3D : ce qu'on règle en ce moment — les cases, ou les séparations. */
-.modeseg{display:inline-flex;gap:2px;padding:3px;border-radius:999px}
-.modeseg button{all:unset;cursor:pointer;width:34px;height:30px;display:grid;place-items:center;border-radius:999px;color:var(--muted)}
+/* Le sélecteur de mode porte son nom : une pastille muette de trente pixels, on ne voit pas ce qu'elle
+   fait, et on ne la cherche pas. « Cases » pour changer une case, « Cotes » pour pousser une séparation —
+   et cotes, c'est le mot de la marque. */
+.modeseg{display:inline-flex;gap:3px;padding:4px;border-radius:999px}
+.modeseg button{all:unset;cursor:pointer;min-height:38px;padding:0 13px 0 10px;display:inline-flex;align-items:center;gap:6px;
+  border-radius:999px;color:var(--soft-fg);font-family:var(--f-num);font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase}
+.modeseg button svg{flex:none}
 .modeseg button[aria-pressed="true"]{background:var(--ink);color:var(--on-ink)}
 .modeseg button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 /* En mode dimensions, les pastilles crayon s'effacent : un seul type de repère à la fois. */
@@ -915,25 +920,32 @@ body.sizing .spots{opacity:0;pointer-events:none}
    une vitre devant un mur peint. Là où on lit des chiffres, la page reste du papier blanc. */
 body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
   background:
-    radial-gradient(46% 26% at 94% 92%,rgba(250,72,0,.10),rgba(250,72,0,0) 72%),
-    radial-gradient(40% 28% at 4% 58%,rgba(54,112,114,.11),rgba(54,112,114,0) 72%),
-    radial-gradient(58% 26% at 50% 108%,rgba(200,190,181,.18),rgba(200,190,181,0) 72%),
-    radial-gradient(44% 26% at 96% 8%,rgba(54,112,114,.08),rgba(54,112,114,0) 74%)}
+    radial-gradient(52% 32% at 96% 90%,rgba(250,72,0,.26),rgba(250,72,0,0) 72%),
+    radial-gradient(46% 34% at 2% 56%,rgba(54,112,114,.24),rgba(54,112,114,0) 74%),
+    radial-gradient(64% 30% at 50% 107%,rgba(200,190,181,.36),rgba(200,190,181,0) 72%),
+    radial-gradient(50% 30% at 98% 6%,rgba(54,112,114,.20),rgba(54,112,114,0) 76%),
+    radial-gradient(44% 26% at 0% 100%,rgba(250,72,0,.14),rgba(250,72,0,0) 74%)}
 
 /* Du verre teinté plutôt que du verre incolore : la barre du bas tire vers le pétrole, la feuille de la
    case vers le greige. Deux surfaces qui se superposent ne doivent pas avoir exactement la même teinte,
    sinon elles se confondent. */
 :root{
-  --glass-cool:rgba(240,247,247,.60);
-  --glass-warm:rgba(255,252,249,.72);
-  --glass-edge:inset 0 1px 0 rgba(255,255,255,.88), inset 0 -1px 0 rgba(17,54,62,.06);
-  --glass-blur:blur(30px) saturate(1.9);
+  --glass:rgba(255,255,255,.46);
+  --glass-cool:rgba(232,243,243,.44);
+  --glass-warm:rgba(255,250,244,.52);
+  --glass-line:rgba(255,255,255,.72);
+  /* L'arête : claire en haut parce qu'on voit la tranche, sombre en bas parce que le verre a une
+     épaisseur et qu'elle porte son ombre sur elle-même. C'est ce couple-là qui fait le relief. */
+  --glass-edge:inset 0 1.5px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(17,54,62,.10),
+               inset 1.5px 0 0 rgba(255,255,255,.6), inset -1.5px 0 0 rgba(255,255,255,.35);
+  --glass-cast:0 16px 44px rgba(17,54,62,.20), 0 3px 10px rgba(17,54,62,.10);
+  --glass-blur:blur(34px) saturate(2.6) brightness(1.04);
 }
 .bar,.tabbar{background:var(--glass-cool)}
 .celldock{background:var(--glass-warm)}
 /* Attention : les deux fleches du contour sont des .grip elles aussi, et elles doivent rester pleines —
    elles se lisent sur le meuble, pas sur le papier. Seules les poignees de separation sont en verre. */
-.ibtn.glass,.grip.sep,.stagehint,.pricechip,.editbtn,.modeseg{background:rgba(255,255,255,.66)}
+.ibtn.glass,.grip.sep,.stagehint,.pricechip,.editbtn,.modeseg{background:rgba(255,255,255,.48)}
 
 /* Les états choisis passent eux aussi au verre : un aplat franc, à côté de surfaces en verre, a l'air
    d'un autocollant. */
@@ -950,9 +962,9 @@ body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
    l'arête du haut est plus claire que le reste parce qu'on y voit la tranche. Ces deux détails-là font la
    différence entre « fond flouté » et « verre ». */
 .bar,.tabbar,.celldock,.modeseg,.ibtn.glass,.grip.sep,.stagehint,.pricechip,.editbtn,.glassy,.navbar.stuck{
-  background-image:linear-gradient(142deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.12) 38%,rgba(255,255,255,0) 62%)}
+  background-image:linear-gradient(140deg,rgba(255,255,255,.85) 0%,rgba(255,255,255,.30) 30%,rgba(255,255,255,0) 56%,rgba(255,255,255,.14) 100%)}
 .bar,.tabbar,.celldock{box-shadow:var(--glass-edge), inset 1px 0 0 rgba(255,255,255,.35), 0 -12px 38px rgba(17,54,62,.11)}
-.celldock{background-color:rgba(255,252,249,.66)}
+.celldock{background-color:rgba(255,250,244,.56)}
 
 /* La barre d'étapes devient du verre une fois collée en haut : le meuble passe dessous et on le voit
    passer. Tant qu'elle n'est pas collée, elle reste du papier — il n'y a rien derrière elle. */
