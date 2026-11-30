@@ -801,3 +801,9 @@ body.celledit .coach{display:none}
 .cutleg{font-size:11.5px;color:var(--muted)}
 .cutleg b{font-family:var(--f-num);color:var(--ink);font-size:11px;margin-right:3px}
 .cutleg.rot b{color:var(--accent)}
+
+/* L'avis sur une façade : ce n'est pas une interdiction, c'est ce qu'un vendeur dirait au comptoir —
+   ce que ça coûte, ce que ça donne, et l'échange en un geste si on préfère. */
+.cadvice{display:flex;flex-direction:column;align-items:flex-start;gap:9px;padding:11px 12px;border-radius:var(--r-md);
+  background:var(--surface2);border:1px solid var(--line)}
+.cadvice p{font-size:13px;line-height:1.5;color:var(--soft-fg)}

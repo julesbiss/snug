@@ -1297,6 +1297,31 @@ const COPS = {
    and then how it is closed. Cutting a case and putting a rail in it are the same thought; a door is the next
    one. They used to be three tabs, with the façade first, which asked for the last decision first. */
 const CELL_TABS = [['amenagement', 'Aménagement'], ['facade', 'Façade']];
+/* Un avis, pas une interdiction. Une facade coulissante se paie — un rail, deux vantaux qui se recouvrent —
+   et elle ne decouvre jamais que la moitie de l'ouverture a la fois. Elle vaut le coup quand on ne peut pas
+   ouvrir une porte devant le meuble, ou quand la travee est large. Sur une case isolee et peu large, elle
+   n'apporte rien : autant le dire, et proposer l'echange en un geste. */
+function cellAdvice(X, L, c) {
+  const t = X.o.type;
+  if (t !== 'coulissant' && t !== 'rainure') return null;
+  if (t === 'coulissant') {
+    const run = slidingRuns(L.cells.filter((x) => x.type === 'coulissant')).find((r) => r.includes(c));
+    const span = run ? run[run.length - 1].x + run[run.length - 1].w - run[0].x : c.w;
+    const kit = (HW.R || {}).pp || 39;
+    if (span < 1200) return {
+      text: `Sur ${dim(span)} de large, une coulissante ne découvre que la moitié à la fois, et le rail coûte ${eur(kit)} à lui seul. Une porte à battant ouvre toute la case et revient moins cher. La coulissante se justifie quand on ne peut pas ouvrir une porte devant le meuble, ou sur une travée large.`,
+      op: 'type:porte', fix: 'Mettre une porte à battant' };
+    return null;
+  }
+  // panneaux a rainures : c'est un parti pris de buffet, pose sur une bande basse et large
+  if (c.h > c.w) return {
+    text: `Des panneaux à rainures sur une case plus haute que large, c'est deux panneaux étroits qui se croisent : on n'ouvre jamais qu'un demi-passage. Ils sont faits pour une bande basse et large, comme sur un buffet.`,
+    op: 'type:porte', fix: 'Mettre une porte à battant' };
+  if (c.w < 900) return {
+    text: `Sur ${dim(c.w)} de large, les deux panneaux font ${dim(c.w / 2)} chacun et se recouvrent : on n'ouvre jamais que ${dim(c.w / 2)} à la fois. En dessous de ${dim(900)}, une porte à battant découvre toute la case, coûte moins cher et se pose plus vite.`,
+    op: 'type:porte', fix: 'Mettre une porte à battant' };
+  return null;
+}
 function renderCell() {
   const X = cellCtx(S.selCell), el = $('#cellSheet'); if (!X) { el.hidden = true; return; }
   const { col, L, c } = X, rules = cellRules(L, c), n = col.cases.length;
@@ -1310,6 +1335,7 @@ function renderCell() {
 
   const facade = `<div class="ctypes" role="group" aria-label="Façade">${CELL_TYPES.map(([id, nom, ic]) => `<button type="button" data-op="type:${id}" aria-pressed="${X.o.type === id}" class="${rules[id] ? 'no' : ''}">${ICON(ic, 26)}<span>${nom}</span></button>`).join('')}</div>
     ${X.o.type === 'porte' ? doorSection(X, rules, c) : ''}
+    ${(() => { const a = cellAdvice(X, L, c); return a ? `<div class="cadvice"><p>${a.text}</p><button type="button" class="btn ghost sm" data-op="${a.op}">${a.fix}</button></div>` : ''; })()}
     ${X.o.type === 'ouvert' ? '<p class="small muted">Case ouverte : rien à fermer. Choisissez une façade ci-dessus pour régler la porte, le tiroir ou l’abattant.</p>' : ''}`;
 
   const amenagement = `<p class="clab">Hauteur de la case</p>
@@ -3612,7 +3638,7 @@ renderZones();
 show(-1);
 /* The build the phone is actually running, printed on the home screen. Three rounds were spent wondering
    whether a change had arrived at all; now the answer is on screen. */
-const BUILD = 'coteo-v10';
+const BUILD = 'coteo-v11';
 (() => { const t = $('#buildTag'); if (t) t.textContent = BUILD; })();
 // the first screen is ready: let the launch mark fade out rather than cut
 requestAnimationFrame(() => requestAnimationFrame(() => {
