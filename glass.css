@@ -1,0 +1,186 @@
+/* =====================================================================================================
+   COTEO · LE VERRE
+   Ce qui manquait jusqu'ici n'était pas du flou : c'était un support. Du verre posé sur du papier blanc
+   reste du blanc, et c'est pour ça que les passes précédentes ne se voyaient pas. Cette feuille change le
+   sol de l'application — un fond vivant, aux quatre couleurs de la marque, qui dérive lentement — et
+   transforme chaque surface en verre posé dessus.
+
+   Deux verres, pour deux usages :
+   — le verre des cartes, posé sur le fond. Le fond est lisse, sans détail : le flouter ne changerait rien
+     à l'œil, et un flou par carte ferait ramer un téléphone sur une grille de douze tuiles. Ce verre-là est
+     donc une teinte translucide, un reflet en biais et une arête claire — rien qui coûte ;
+   — le verre flottant, posé sur ce qui défile : barres, feuille de la case, pastilles sur la 3D. Là, il y a
+     du détail derrière, et le vrai flou se voit.
+   Les documents — le dessin coté, la fiche, les plans de découpe — restent du papier : un verre presque
+   opaque, parce qu'on y lit des cotes.
+   ===================================================================================================== */
+
+:root{
+  --r-xl:24px; --r-lg:20px; --r-md:16px; --r-sm:12px;
+  /* le verre des cartes */
+  --g-fill:rgba(255,255,255,.50);
+  --g-fill-hi:rgba(255,255,255,.70);
+  --g-paper:rgba(255,255,255,.86);
+  --g-rim:rgba(255,255,255,.80);
+  --g-edge:inset 0 1.5px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(17,54,62,.07);
+  --g-cast:0 14px 38px rgba(17,54,62,.13), 0 2px 8px rgba(17,54,62,.06);
+  --g-sheen:linear-gradient(145deg,rgba(255,255,255,.80) 0%,rgba(255,255,255,.22) 32%,rgba(255,255,255,0) 58%);
+  /* ce qui est choisi : du pétrole profond, et un anneau de lumière orange */
+  --g-pick:linear-gradient(160deg,#1D5560 0%,#11363E 62%,#0D2B32 100%);
+  --g-pick-glow:0 0 0 2.5px rgba(250,72,0,.85), 0 12px 32px rgba(250,72,0,.30), inset 0 1.5px 0 rgba(255,255,255,.28);
+  --line:rgba(17,54,62,.10); --line2:rgba(17,54,62,.18);
+  --surface2:rgba(255,255,255,.45);
+}
+
+/* ---------------------------------------------------------------- le sol */
+html{background:#E4EDEB}
+body{background:transparent}
+/* Fixe, et plus grand que l'écran pour pouvoir dériver sans montrer ses bords. Un élément fixe, et non
+   un fond « attaché » : Safari sur iPhone ignore les fonds attachés et les ferait défiler. */
+body::after{content:"";position:fixed;inset:-18%;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(52% 40% at 14% 10%,rgba(54,112,114,.62),rgba(54,112,114,0) 70%),
+    radial-gradient(46% 36% at 90% 18%,rgba(126,178,174,.55),rgba(126,178,174,0) 72%),
+    radial-gradient(56% 42% at 86% 86%,rgba(250,72,0,.50),rgba(250,72,0,0) 70%),
+    radial-gradient(48% 40% at 16% 82%,rgba(200,190,181,.85),rgba(200,190,181,0) 72%),
+    radial-gradient(62% 46% at 52% 50%,rgba(255,244,234,.95),rgba(255,244,234,0) 74%),
+    linear-gradient(170deg,#D7E7E4 0%,#F2ECE4 52%,#F6DCCB 100%);
+  animation:ground 30s ease-in-out infinite alternate}
+@keyframes ground{
+  0%{transform:translate3d(0,0,0) scale(1) rotate(0deg)}
+  50%{transform:translate3d(-3%,2.5%,0) scale(1.05) rotate(.6deg)}
+  100%{transform:translate3d(2.5%,-2%,0) scale(1.08) rotate(-.6deg)}}
+@media (prefers-reduced-motion:reduce){body::after{animation:none}}
+
+/* ---------------------------------------------------------------- les titres, posés sur le sol */
+h1{font-size:34px;letter-spacing:-1.4px;color:var(--ink)}
+h2{letter-spacing:-.6px;color:var(--ink)}
+.lead{color:var(--soft-fg)}
+.eyebrow,.sublbl,.clab{color:#2C6466}
+
+/* ---------------------------------------------------------------- le verre des cartes */
+.card,.opt,.tile .add,.hcard,.how,.zonecard,.photo,.chip,.hint,.tablewrap,.resumebtn:not(:hover),
+.obsrow,.fixcard,.cadvice,.aicard,.specs,.elevbox,.cutgrp,.variants,.dims,.pricerow{
+  background-image:var(--g-sheen);background-color:var(--g-fill);
+  border:1px solid var(--g-rim);box-shadow:var(--g-edge),var(--g-cast)}
+.card,.how,.zonecard,.photo,.tablewrap,.aicard,.hint{border-radius:var(--r-xl)}
+.opt,.tile .add,.hcard{border-radius:var(--r-lg)}
+.chip{border-radius:999px}
+
+/* Les documents : du papier sur le verre. On y lit des cotes, il faut qu'ils soient francs. */
+.elevbox,.specs,.cutgrp,.tablewrap{background-color:var(--g-paper);padding:16px;border-radius:var(--r-xl)}
+.elevbox{border-top:1px solid var(--g-rim)}
+.specs .sublbl{padding-top:0;border-top:none}
+.cutfig .cut .sheet{fill:#F3F1EC}
+
+/* Les cotes et les propositions : une seule plaque de verre chacune, au lieu de filets sur le papier. */
+.variants{padding:6px;border-radius:var(--r-lg);column-gap:6px;gap:6px}
+.variants button{border-top:none;border-radius:14px;padding:11px 10px 12px;transition:background .25s,box-shadow .25s,transform .18s}
+.variants button[aria-pressed="true"]{background:var(--g-pick);box-shadow:var(--g-pick-glow)}
+.variants button[aria-pressed="true"] span{color:rgba(255,255,255,.72)}
+.variants button[aria-pressed="true"] b{color:#fff}
+.dims{padding:14px 16px;border-radius:var(--r-lg);column-gap:12px}
+.dims div{border-top:none;padding-top:0}
+.pricerow{padding:16px 18px;border-radius:var(--r-xl)}
+.price{background:linear-gradient(100deg,#11363E 0%,#2C6466 55%,#C63800 120%);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* ---------------------------------------------------------------- ce qui est choisi */
+.opt[aria-pressed="true"],.hcard[aria-pressed="true"],.tile.on .add,.chip[aria-pressed="true"]{
+  background:var(--g-pick);border-color:rgba(255,255,255,.30);box-shadow:var(--g-pick-glow);color:#fff}
+.opt[aria-pressed="true"] b,.hcard[aria-pressed="true"] b,.tile.on .add b,.chip[aria-pressed="true"]{color:#fff}
+.opt[aria-pressed="true"] span,.hcard[aria-pressed="true"] span.pr,.tile.on .add small{color:rgba(255,255,255,.72)}
+.opt[aria-pressed="true"] .oi,.tile.on .add svg{color:#FF8A5A}
+.chip[aria-pressed="true"]:not(.cat)::before{background:#FF8A5A;box-shadow:0 0 8px #FA4800}
+.tile .cnt{box-shadow:0 0 0 2px rgba(255,255,255,.9),0 4px 12px rgba(250,72,0,.45)}
+
+/* ---------------------------------------------------------------- les boutons */
+.btn{border-radius:16px;transition:transform .18s cubic-bezier(.3,1.6,.5,1),box-shadow .2s,background .2s}
+.btn.primary{background:linear-gradient(180deg,#22606B 0%,#11363E 70%);color:#fff;
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.26),inset 0 -1px 0 rgba(0,0,0,.2),0 12px 30px rgba(17,54,62,.32);position:relative;overflow:hidden}
+/* Le reflet qui passe sur le bouton principal, toutes les quelques secondes : l'œil y revient. */
+.btn.primary::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(110deg,rgba(255,255,255,0) 30%,rgba(255,255,255,.26) 48%,rgba(255,255,255,0) 66%);
+  transform:translateX(-120%);animation:sheen 5.5s ease-in-out infinite 1.2s}
+@keyframes sheen{0%,62%{transform:translateX(-120%)}82%,100%{transform:translateX(120%)}}
+@media (prefers-reduced-motion:reduce){.btn.primary::after{animation:none}}
+.btn.ghost{background-image:var(--g-sheen);background-color:var(--g-fill-hi);border:1px solid var(--g-rim);
+  box-shadow:var(--g-edge),0 6px 18px rgba(17,54,62,.10);color:var(--ink)}
+
+/* Tout ce qui se touche s'enfonce un peu sous le doigt, puis revient avec un léger rebond : c'est ce qui
+   donne envie de toucher encore. */
+.opt,.hcard,.tile .add,.chip,.btn,.ctiles button,.ctypes button,.cbtn,.cseg,.useg button,.modeseg button,
+.variants button,.cfgnav button,.ibtn,.spot{transition:transform .18s cubic-bezier(.3,1.6,.5,1),box-shadow .25s,background .25s,color .2s}
+.opt:active,.hcard:active,.tile .add:active,.chip:active,.btn:active,.ctiles button:active,.ctypes button:active,
+.cbtn:active,.cseg:active,.variants button:active,.ibtn:active{transform:scale(.955)}
+
+/* ---------------------------------------------------------------- les champs */
+textarea,input[type=number],input[type=text],select{background:rgba(255,255,255,.66);border:1px solid rgba(17,54,62,.12);
+  box-shadow:inset 0 1px 3px rgba(17,54,62,.08);border-radius:12px}
+
+/* ---------------------------------------------------------------- la progression */
+.steps button::before{height:5px;border-radius:3px;background:rgba(17,54,62,.12)}
+.steps button.done::before{background:linear-gradient(90deg,#2C6466,#11363E)}
+.steps button.on::before{background:linear-gradient(90deg,#FA4800,#FF8A5A);box-shadow:0 0 12px rgba(250,72,0,.55)}
+
+/* ---------------------------------------------------------------- l'accueil */
+.hero3 .herohead{border-bottom:none;padding-bottom:20px}
+.hero3 h1{font-size:40px;letter-spacing:-1.9px;line-height:.98}
+.hero3 .heroshot{border-radius:var(--r-xl);border:1px solid var(--g-rim);box-shadow:var(--g-edge),0 24px 60px rgba(17,54,62,.22);margin:0 0 18px}
+.hero3::before{display:none}
+.how li+li{border-top-color:rgba(17,54,62,.08)}
+.how i{background:var(--g-pick);color:#fff;border:none;box-shadow:0 4px 12px rgba(17,54,62,.25)}
+.resumebtn{background:var(--g-pick);box-shadow:var(--g-pick-glow)}
+
+/* ---------------------------------------------------------------- la 3D : une fenêtre, pas une bande */
+/* Le studio blanc devient une fenêtre posée sur le sol coloré : c'est elle qui fait ressortir le meuble,
+   par contraste, comme une photo de produit sur une page de magazine. */
+.cfgtop{background:transparent;border-bottom:none;padding:0 10px}
+.stagewrap{border-radius:28px;overflow:hidden;border:1px solid var(--g-rim);
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.9),0 22px 54px rgba(17,54,62,.22),0 3px 10px rgba(17,54,62,.08)}
+.navbar{background:transparent;border-bottom:none}
+body.cfg .navbar{border-bottom:none}
+
+/* ---------------------------------------------------------------- le verre flottant */
+:root{
+  --glass:rgba(255,255,255,.40);
+  --glass-cool:rgba(226,240,239,.42);
+  --glass-warm:rgba(255,248,240,.50);
+  --glass-blur:blur(36px) saturate(2.4) brightness(1.05);
+}
+.bar,.tabbar{border-radius:28px 28px 0 0}
+.tabbar .fab{background:linear-gradient(180deg,#FF6A26,#FA4800 60%,#D93E00);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.4),0 10px 28px rgba(250,72,0,.5)}
+.celldock{border-radius:30px 30px 0 0}
+.top .ibtn,.hbtns .ibtn{background-image:var(--g-sheen);background-color:var(--g-fill-hi);border:1px solid var(--g-rim);box-shadow:var(--g-edge),0 6px 16px rgba(17,54,62,.10)}
+
+/* les avertissements, en verre chaud */
+.warnbox{background:linear-gradient(160deg,rgba(255,226,204,.80),rgba(255,240,228,.62));border:1px solid rgba(255,255,255,.8);
+  box-shadow:var(--g-edge),0 10px 26px rgba(198,56,0,.12);border-radius:var(--r-lg)}
+.pill{background:rgba(255,255,255,.6);box-shadow:inset 0 1px 0 #fff}
+
+/* ---------------------------------------------------------------- la barre d'étapes, en pastille de verre */
+/* Une bande pleine largeur, c'est du papier. Une pastille qui flotte sous la fenêtre de la 3D, c'est du
+   verre : le contenu passe dessous et on le voit passer, flouté. */
+.navbar,body.cfg .navbar,.navbar.stuck{margin-left:-8px;margin-right:-8px;padding:4px 4px 4px 14px;border-radius:22px;
+  background-image:var(--g-sheen);background-color:rgba(255,255,255,.46);border:1px solid var(--g-rim);
+  box-shadow:var(--g-edge),0 10px 28px rgba(17,54,62,.13);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+.cfgnav{padding-right:12px}
+.cfgnav button{height:40px}
+/* La fenêtre de la 3D reste en haut pendant qu'on fait défiler les réglages : ce qui passe derrière elle
+   est flouté, au lieu de défiler à nu dans ses marges. */
+body.cfg:not(.longpane) .cfgtop{padding:0 10px 6px;
+  background:linear-gradient(180deg,rgba(226,238,236,.94),rgba(238,233,226,.94));
+  -webkit-backdrop-filter:blur(28px) saturate(2);backdrop-filter:blur(28px) saturate(2)}
+/* collée pile sous la bande de la 3D : pas d'interstice où le texte défilerait à nu */
+body.cfg:not(.longpane) .navbar{top:calc(env(safe-area-inset-top,0px) + var(--stageH,340px) + 8px);margin-top:0}
+
+/* ---------------------------------------------------------------- la zone sur la photo */
+.angbox{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-radius:var(--r-lg);
+  background-image:var(--g-sheen);background-color:var(--g-fill);border:1px solid var(--g-rim);box-shadow:var(--g-edge),var(--g-cast)}
+.anghead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.anghead b{font-family:var(--f-num);font-size:12.5px;color:var(--ink)}
+.angfoot{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.angbox input[type=range]{width:100%;accent-color:#11363E;height:28px}
+.zonetip{padding:10px 14px;border-radius:999px;background-color:var(--g-fill-hi);border:1px solid var(--g-rim);
+  box-shadow:var(--g-edge),0 6px 16px rgba(17,54,62,.08);color:var(--soft-fg);margin-top:0}
+.zonetip b{color:var(--ink)}
