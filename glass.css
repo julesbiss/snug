@@ -217,3 +217,9 @@ body.cfg:not(.longpane) .navbar{top:calc(env(safe-area-inset-top,0px) + var(--st
 .slopebtns button:active{transform:scale(.955)}
 .slopebtns button[aria-pressed="true"]{background:var(--g-pick);color:#fff;border-color:rgba(255,255,255,.3);box-shadow:var(--g-pick-glow)}
 .slopebtns button svg{color:#FA4800}
+
+/* Quand la page fait défiler un élément pour le montrer — un champ qui prend le focus, une section qu'on
+   amène sous les yeux — elle doit le poser entre la fenêtre 3D collée en haut et la barre du bas, pas
+   dessous. Sans ça, le bouton qu'on vient de faire apparaître se retrouve caché derrière le verre. */
+html:has(body.cfg:not(.longpane)){scroll-padding-top:calc(env(safe-area-inset-top,0px) + var(--stageH,340px) + 84px);scroll-padding-bottom:130px}
+html:has(body:not(.cfg)){scroll-padding-bottom:130px}
