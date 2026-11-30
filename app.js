@@ -119,7 +119,7 @@ const S = {
   zones: [], sel: 0, redraw: null,
   level: 'bricoleur', tools: new Set(['Visseuse', 'Perceuse', 'Niveau']), shops: new Set(['IKEA', 'Leroy Merlin', 'Castorama', 'Autoriser le mélange']),
   result: [null, null, null], custom: [null, null, null], active: -1, genZones: null, itemsBy: {}, customBy: {}, ambiance: 'bois', drawMode: false, selCell: null,
-  view: '3d', hcat: 'Toutes',
+  view: '3d', hcat: 'Toutes', stageMode: 'edit',
   hits: [], keys2d: [], anim2d: false, pane: 'modele', ntab: 'steps', nstep: 0, notice: null, projId: null, projName: '' };
 
 /* ================= l'unité des cotes =================
@@ -3357,7 +3357,7 @@ function buildGrips() {
         : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M8 7l4-4 4 4M8 17l4 4 4-4"/></svg>';
       gripDrag(b, o, axis); box.appendChild(b); GRIP.items.push({ b, o, axis });
     });
-    innerGrips(o.L).forEach((g) => {
+    (S.stageMode === 'size' ? innerGrips(o.L) : []).forEach((g) => {
       const b = document.createElement('button'); b.type = 'button';
       b.className = 'grip sep sep-' + g.kind;
       b.setAttribute('aria-label', g.kind === 'row' ? 'Monter ou baisser cette séparation' : 'Déplacer cette séparation à gauche ou à droite');
@@ -3369,6 +3369,23 @@ function buildGrips() {
   });
   placeGrips(true);
 }
+/* Deux intentions se disputaient les memes pixels : la pastille crayon dit « change cette case », la
+   poignee dit « deplace cette separation ». Mises ensemble sur un meuble a dix cases, ca faisait vingt-trois
+   reperes sur la photo et plus rien de visable. Elles vivent donc chacune dans son mode, et le selecteur en
+   haut a droite dit lequel est en cours. Les deux fleches du contour, elles, restent dans les deux : elles
+   sont posees en dehors du meuble et ne genent personne. */
+function setStageMode(m) {
+  S.stageMode = m === 'size' ? 'size' : 'edit';
+  document.querySelectorAll('#modeSeg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === S.stageMode)));
+  document.body.classList.toggle('sizing', S.stageMode === 'size');
+  const h = $('#hint3d');
+  if (h) h.innerHTML = S.stageMode === 'size'
+    ? '<b>Tirez une séparation</b> pour la déplacer · la case voisine suit, les cotes hors tout ne bougent pas'
+    : '<b>Touchez un crayon</b> pour modifier une case · 1 doigt pour tourner, 2 pour zoomer';
+  if (S.stageMode === 'size' && S.selCell) closeCell();
+  buildGrips(); placeSpots(true); tap(8);
+}
+document.querySelectorAll('#modeSeg button').forEach((b) => b.addEventListener('click', () => setStageMode(b.dataset.mode)));
 /* ================= tirer les separations a la main =================
    Les boutons « + » et « - » de la feuille restent, pour regler au millimetre. Mais la facon naturelle de
    dire « cette case plus haute » est de pousser la separation. Une poignee est donc posee sur chaque
@@ -3380,11 +3397,15 @@ function buildGrips() {
    glissement. */
 const MIN_CASE = 120, MIN_COL = 200;
 function innerGrips(L) {
-  if (L.caissons) return [];                   // des caissons du commerce : leurs tailles viennent du catalogue
   const out = [];
+  /* Dans un caisson du commerce, la largeur vient du catalogue et ne se discute pas — mais l'etagere, elle,
+     se deplace pour de vrai, de trou en trou. Donc pas de poignee entre deux caissons, et des poignees
+     d'etagere qui s'arretent sur le pas des percages. */
+  const pitch = L.caissons ? 32 : 10;
   /* Decalees vers le bord, pas au milieu : les pastilles crayon sont centrees sur leur case, et deux
      reperes superposes au meme endroit, c'est un repere qu'on ne peut plus viser. */
-  (L.shelves || []).forEach((s) => { if (s.ci !== undefined) out.push({ kind: 'row', ci: s.ci, ri: s.ri, x: s.x + Math.min(s.w * .24, 80), y: s.y + L.t / 2 }); });
+  (L.shelves || []).forEach((s) => { if (s.ci !== undefined) out.push({ kind: 'row', ci: s.ci, ri: s.ri, pitch, x: s.x + Math.min(s.w * .24, 80), y: s.y + L.t / 2 }); });
+  if (L.caissons) return out;
   const by = new Map();
   L.cells.forEach((c) => {
     const g = by.get(c.col) || { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
@@ -3515,8 +3536,9 @@ function sepDrag(b, o, g) {
     if (!st) return;
     const d = ((e.clientX - st.x) * st.ux + (e.clientY - st.y) * st.uy) / st.pxPer100 * 100;
     const i = st.i;
-    let a = Math.round((st.sizes[i] + d) / 10) * 10;
-    if (Math.abs(a - st.both / 2) < 14) a = Math.round(st.both / 2);        // le cran de l'egalite
+    const pitch = g.pitch || 10;
+    let a = Math.round((st.sizes[i] + d) / pitch) * pitch;
+    if (Math.abs(a - st.both / 2) < Math.max(14, pitch)) a = Math.round(st.both / 2);   // le cran de l'egalite
     a = clamp(a, st.min, st.both - st.min);
     const b2 = Math.round(st.both - a);
     if (st.lit !== a) { tap(a === Math.round(st.both / 2) ? 14 : 7); st.lit = a; }
@@ -3972,7 +3994,7 @@ renderZones();
 show(-1);
 /* The build the phone is actually running, printed on the home screen. Three rounds were spent wondering
    whether a change had arrived at all; now the answer is on screen. */
-const BUILD = 'coteo-v14';
+const BUILD = 'coteo-v15';
 (() => { const t = $('#buildTag'); if (t) t.textContent = BUILD; })();
 // the first screen is ready: let the launch mark fade out rather than cut
 requestAnimationFrame(() => requestAnimationFrame(() => {
