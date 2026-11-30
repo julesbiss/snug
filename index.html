@@ -204,7 +204,7 @@
             <button class="btn ghost" id="newBtn">Commencer un nouveau projet</button></section>
           <section class="pane" data-pane="notice" hidden><div class="col" id="noticeBox">
             <div class="rowb"><h2>Notice de montage</h2><button class="btn primary sm" id="pdfNotice"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>PDF</button></div>
-            <div class="seg four" id="nTabs" role="group" aria-label="Notice"><button type="button" data-tab="steps">Étapes</button><button type="button" data-tab="parts">Pièces</button><button type="button" data-tab="hw">Quincaillerie</button><button type="button" data-tab="tools">Outils</button></div>
+            <div class="seg five" id="nTabs" role="group" aria-label="Notice"><button type="button" data-tab="steps">Étapes</button><button type="button" data-tab="cut">Découpe</button><button type="button" data-tab="parts">Pièces</button><button type="button" data-tab="hw">Quincaillerie</button><button type="button" data-tab="tools">Outils</button></div>
             <div class="col" id="nSteps" style="gap:12px">
               <div class="stephead"><b id="sTitle"></b><span class="mono muted small" id="sCount"></span></div>
               <canvas class="stepcv" id="stepCv" width="900" height="660" aria-label="Illustration de l'étape"></canvas>
@@ -213,6 +213,7 @@
               <div class="slinks" id="sLinks"></div>
               <div class="stepnav"><button class="btn ghost" id="sPrev">Précédente</button><button class="btn primary" id="sNext">Suivante</button></div>
             </div>
+            <div class="col" id="nCut" hidden style="gap:14px"></div>
             <div id="nParts" hidden><div class="tablewrap"><table><thead><tr><th>Repère</th><th>Pièce</th><th>Dimensions</th></tr></thead><tbody id="partsBody"></tbody></table></div></div>
             <div id="nHw" hidden><div class="tablewrap"><table><thead><tr><th>Repère</th><th>Article</th><th class="n">Qté</th></tr></thead><tbody id="hwBody"></tbody></table></div></div>
             <div id="nTools" hidden><div class="tags" id="toolsBody"></div></div>

@@ -1157,6 +1157,35 @@ async function makePdf(kind) {
     y += 3; text('Quincaillerie', 12, { bold: true, after: 1 });
     Object.keys(N.hw).sort().forEach((c) => text(`${c}  ${hwName(c, cu)} — ${N.hw[c]}`, 9.5, { after: .6 }));
     y += 3; text('Outils', 12, { bold: true, after: 1 }); text(N.tools.join(', '), 9.5, { after: 4 });
+    /* Les plans de découpe, dessinés à l'échelle sur la page : c'est la feuille qu'on pose sur l'établi ou
+       qu'on tend au comptoir du service découpe, donc elle doit sortir avec la notice. */
+    const plans = cutPlans(p, cu, N);
+    if (plans.length) {
+      doc.addPage(); y = M;
+      text('Plans de découpe', 16, { bold: true, after: 1 });
+      text(`Trait de scie compté à ${KERF} mm entre deux coupes. Les pièces marquées « tournée » ont le fil du bois en travers du panneau.`, 9, { color: mute, after: 4 });
+      plans.forEach((g) => {
+        const SH = g.sheet, real = g.boards.filter((b) => !b.over);
+        need(18 + SH.l * CW / SH.L);   // le titre du panneau et son premier plan restent sur la même page
+        text(`${real.length} × ${SH.nom}`, 11.5, { bold: true, after: .5 });
+        text(`${g.what} · panneau de ${dimx(SH.L, SH.l)}`, 9, { color: mute, after: 2 });
+        g.boards.forEach((b, i) => {
+          if (b.over) { text(`${b.pieces[0].code} ${b.pieces[0].nom} fait ${dimx(b.pieces[0].L, b.pieces[0].l)} : trop grand pour ce panneau.`, 9.5, { color: gold, after: 2 }); return; }
+          const sc = CW / SH.L, bh = SH.l * sc;
+          need(bh + 12);
+          text(`Panneau ${i + 1} sur ${real.length}`, 9, { color: mute, after: 1 });
+          doc.setDrawColor(21, 23, 26); doc.setFillColor(243, 242, 239); doc.rect(M, y, CW, bh, 'FD');
+          b.pieces.forEach((pc) => {
+            const x = M + pc.x * sc, py = y + pc.y * sc, pw = pc.w * sc, ph = pc.h * sc;
+            doc.setFillColor(255, 255, 255); doc.setDrawColor(21, 23, 26); doc.rect(x + .4, py + .4, Math.max(0, pw - .8), Math.max(0, ph - .8), 'FD');
+            if (Math.min(pw, ph) > 6) { doc.setFontSize(Math.min(9, Math.max(6, Math.min(pw, ph) / 2.4))); doc.setTextColor(21, 23, 26);
+              doc.text(pdfTxt(pc.code), x + pw / 2, py + ph / 2 + 1, { align: 'center' }); }
+          });
+          y += bh + 2;
+          text(b.pieces.map((x) => `${x.code} ${x.nom} ${dimx(x.L, x.l)}${x.rot ? ' (tournée)' : ''}`).join(' · '), 8.5, { color: mute, after: 4 });
+        });
+      });
+    }
     const keep = S.nstep;
     N.steps.forEach((st, i) => {
       doc.addPage(); y = M;
@@ -1799,19 +1828,22 @@ function boardFor(finId, th) {
 }
 const faceArea = (b) => { const d = [b[3], b[4], b[5]].sort((x, y) => y - x); return d[0] * d[1] / 1e6; };
 function materialLines(p, cu, N, mg) {
-  const out = [], sheets = new Map();
-  const add = (sh, m2, what) => { const g = sheets.get(sh) || { m2: 0, what: new Set() }; g.m2 += m2; what.forEach((w) => g.what.add(w)); sheets.set(sh, g); };
-  const by = (role) => N.parts.filter((x) => x.role === role);
-  const struct = by('struct'), fronts = by('facade'), boxes = by('tiroirbox'), backs = by('dos');
-  if (struct.length) add(SHEETS[sheetKey(cu.structure)], struct.reduce((a, x) => a + faceArea(x.box), 0), ['structure']);
-  if (fronts.length) {
-    if (p.systeme) { const m2 = fronts.reduce((a, x) => a + faceArea(x.box), 0); out.push({ qte: fronts.length, article: `Façades ${p.systeme.nom} (portes et tiroirs)`, enseigne: p.systeme.shop, recherche: `${p.systeme.nom.replace(/^IKEA\s+/, '')} façade`, detail: 'aux tailles des caissons, à recouper si besoin', prix: Math.max(fronts.length * 15, m2 * p.systeme.front) }); }
-    else add(SHEETS[sheetKey(cu.facades)], fronts.reduce((a, x) => a + faceArea(x.box), 0), ['façades']);
+  const out = [], by = (role) => N.parts.filter((x) => x.role === role);
+  const fronts = by('facade');
+  // Les façades d'une gamme du commerce s'achètent toutes faites, pas en panneau à découper.
+  if (fronts.length && p.systeme) {
+    const m2 = fronts.reduce((a, x) => a + faceArea(x.box), 0);
+    out.push({ qte: fronts.length, article: `Façades ${p.systeme.nom} (portes et tiroirs)`, enseigne: p.systeme.shop, recherche: `${p.systeme.nom.replace(/^IKEA\s+/, '')} façade`, detail: 'aux tailles des caissons, à recouper si besoin', prix: Math.max(fronts.length * 15, m2 * p.systeme.front) });
   }
-  if (boxes.length) add(SHEETS.ply12, boxes.reduce((a, x) => { const [, , , w, h, d] = x.box; return a + (2 * h * d + 2 * w * h + w * d) / 1e6; }, 0), ['caissons de tiroir']);
-  if (backs.length) add(SHEETS.ply5, backs.reduce((a, x) => a + faceArea(x.box), 0), ['dos']);
-  sheets.forEach((g, sh) => { const q = Math.max(1, Math.ceil(g.m2 * 1.2 / (sh.L * sh.l / 1e6)));
-    out.push({ qte: q, article: sh.nom, enseigne: mg, recherche: sh.rech, detail: `${[...g.what].join(', ')} · ${g.m2.toFixed(2).replace('.', ',')} m² + 20 % de chutes`, prix: q * sh.prix }); });
+  /* Le nombre de panneaux vient du calepinage, pas d'une surface majorée de 20 % : c'est le seul chiffre
+     qui tienne à la caisse. Une estimation à la surface annonce deux panneaux là où les pièces, posées
+     pour de vrai, en demandent trois — et on repart du magasin avec une pièce en moins. */
+  cutPlans(p, cu, N).forEach((g) => {
+    const q = Math.max(1, g.boards.filter((b) => !b.over).length);
+    const m2 = g.pieces.reduce((a, x) => a + x.L * x.l / 1e6, 0);
+    out.push({ qte: q, article: g.sheet.nom, enseigne: mg, recherche: g.sheet.rech, prix: q * g.sheet.prix,
+      detail: `${g.what.toLowerCase()} · ${m2.toFixed(2).replace('.', ',')} m² de pièces, calepinées sur ${q} panneau${q > 1 ? 'x' : ''}` });
+  });
   const tops = new Map();
   by('plateau').forEach((x) => { const [, , , w, th, d] = x.box, b = boardFor(cu.plateau, th);
     const strips = Math.max(1, Math.floor(b.l / Math.max(1, d))), pieces = Math.ceil(w / b.L) * Math.max(1, Math.ceil(d / b.l));
@@ -1820,9 +1852,87 @@ function materialLines(p, cu, N, mg) {
   const crates = by('caisse').length;
   if (crates) out.push({ qte: crates, article: 'Caisse en bois de pin, type caisse à vin', enseigne: mg, recherche: 'caisse bois pin rangement', detail: 'si vous n’en avez pas déjà', prix: crates * 12 });
   const saw = S.tools.has('Scie circulaire') || S.tools.has('Scie sauteuse');
+  const struct = by('struct'), boxes = by('tiroirbox'), backs = by('dos');
   const cuts = struct.length + fronts.length * (p.systeme ? 0 : 1) + boxes.length * 4 + backs.length + by('plateau').length;
   if ((struct.length || (fronts.length && !p.systeme)) && (!saw || S.level === 'debutant')) out.push({ qte: 1, article: `Découpe des panneaux en magasin (≈ ${cuts} coupes)`, enseigne: mg, recherche: 'service découpe bois', detail: 'tarif indicatif, selon le magasin', prix: cuts });
   return out;
+}
+/* ================= les plans de découpe =================
+   La liste des pièces ne suffit pas pour aller en magasin : il faut savoir comment elles tombent dans le
+   panneau. Sans ça on en achète un de trop, ou bien la dernière pièce ne rentre plus. Le calepinage range
+   les pièces en bandes dans le sens de la longueur du panneau, en comptant le trait de scie entre deux
+   coupes, et rend un plan par panneau à acheter — celui qu'on montre au comptoir du service découpe. */
+const KERF = 4;        // le trait d'une lame, en mm : il part en sciure à chaque coupe et il faut le compter
+// La face d'une pièce, c'est ses deux plus grandes cotes ; la troisième est son épaisseur.
+function facePiece(part, nom) {
+  const [, , , w, h, d] = part.box, s = [w, h, d].slice().sort((a, b) => b - a);
+  return { code: part.code, nom: nom || part.nom, L: Math.round(s[0]), l: Math.round(s[1]), th: Math.round(s[2]) };
+}
+// Un caisson de tiroir, c'est cinq panneaux à découper, pas un bloc.
+function drawerPanels(part) {
+  const [, , , w, h, d] = part.box, t = 12, i = part.code;
+  return [
+    { code: i + 'a', nom: `${part.nom.replace(/ \(.*\)$/, '')} · fond`, L: Math.round(w), l: Math.round(d), th: t },
+    { code: i + 'b', nom: `${part.nom.replace(/ \(.*\)$/, '')} · côté gauche`, L: Math.round(d), l: Math.round(h), th: t },
+    { code: i + 'c', nom: `${part.nom.replace(/ \(.*\)$/, '')} · côté droit`, L: Math.round(d), l: Math.round(h), th: t },
+    { code: i + 'd', nom: `${part.nom.replace(/ \(.*\)$/, '')} · avant`, L: Math.round(w), l: Math.round(h), th: t },
+    { code: i + 'e', nom: `${part.nom.replace(/ \(.*\)$/, '')} · arrière`, L: Math.round(w), l: Math.round(h), th: t },
+  ];
+}
+function nestPieces(list, SH) {
+  const W = SH.L, H = SH.l, boards = [];
+  // les pièces les plus larges d'abord : une grande pièce placée en dernier ne trouve plus de place
+  const items = list.slice().sort((a, b) => (b.l - a.l) || (b.L - a.L));
+  for (const it of items) {
+    // Le fil du bois court dans la longueur du panneau : on ne tourne une pièce que si elle ne rentre pas
+    // autrement, et le plan le signale, parce que le fil se verra en travers.
+    const tries = [[it.L, it.l, false], [it.l, it.L, true]].filter(([a, b]) => a <= W && b <= H);
+    if (!tries.length) { boards.push({ over: true, pieces: [{ ...it, x: 0, y: 0, w: it.L, h: it.l, rot: false, over: true }], shelves: [], used: 0 }); continue; }
+    let done = false;
+    for (const b of boards) {
+      if (b.over) continue;
+      for (const [w, h, rot] of tries) {                               // dans une bande déjà ouverte
+        const sh = b.shelves.find((s) => s.h >= h && W - s.x - (s.x ? KERF : 0) >= w);
+        if (sh) { const x = sh.x + (sh.x ? KERF : 0); b.pieces.push({ ...it, x, y: sh.y, w, h, rot }); sh.x = x + w; done = true; break; }
+      }
+      if (done) break;
+      for (const [w, h, rot] of tries) {                               // sinon, une bande de plus
+        const y = b.used + (b.used ? KERF : 0);
+        if (y + h <= H) { b.shelves.push({ y, h, x: w }); b.used = y + h; b.pieces.push({ ...it, x: 0, y, w, h, rot }); done = true; break; }
+      }
+      if (done) break;
+    }
+    if (!done) {                                                        // sinon, un panneau de plus
+      const [w, h, rot] = tries[0];
+      boards.push({ shelves: [{ y: 0, h, x: w }], used: h, pieces: [{ ...it, x: 0, y: 0, w, h, rot }] });
+    }
+  }
+  return boards;
+}
+function cutPlans(p, cu, N) {
+  const out = [], by = (role) => N.parts.filter((x) => x.role === role);
+  const grp = (sheet, what, pieces) => { if (sheet && pieces.length) out.push({ sheet, what, boards: nestPieces(pieces, sheet), pieces }); };
+  grp(SHEETS[sheetKey(cu.structure)], 'Structure', by('struct').map((x) => facePiece(x)));
+  if (!p.systeme) grp(SHEETS[sheetKey(cu.facades)], 'Façades', by('facade').map((x) => facePiece(x)));
+  grp(SHEETS.ply5, 'Dos', by('dos').map((x) => facePiece(x)));
+  const boxes = by('tiroirbox'); if (boxes.length) grp(SHEETS.ply12, 'Caissons de tiroir', boxes.flatMap(drawerPanels));
+  return out;
+}
+// Le plan d'un panneau : le panneau à l'échelle, les pièces dedans avec leur repère, les chutes en clair.
+function cutSVG(board, SH) {
+  const W = SH.L, H = SH.l, U = 1000 / W, M = 2;
+  const w = W * U, h = H * U, out = [];
+  out.push(`<rect x="0" y="0" width="${w.toFixed(1)}" height="${h.toFixed(1)}" class="sheet"/>`);
+  board.pieces.forEach((pc) => {
+    const x = pc.x * U, y = pc.y * U, pw = pc.w * U, ph = pc.h * U;
+    out.push(`<rect x="${(x + M).toFixed(1)}" y="${(y + M).toFixed(1)}" width="${Math.max(0, pw - 2 * M).toFixed(1)}" height="${Math.max(0, ph - 2 * M).toFixed(1)}" class="pc${pc.rot ? ' rot' : ''}"/>`);
+    const cx = x + pw / 2, cy = y + ph / 2, room = Math.min(pw, ph);
+    if (room > 34) {
+      out.push(`<text x="${cx.toFixed(1)}" y="${(cy - 2).toFixed(1)}" class="pcode">${escH(pc.code)}</text>`);
+      if (room > 58) out.push(`<text x="${cx.toFixed(1)}" y="${(cy + 24).toFixed(1)}" class="pdim">${escH(unum(pc.rot ? pc.l : pc.L))} × ${escH(unum(pc.rot ? pc.L : pc.l))}</text>`);
+    } else if (room > 14) out.push(`<text x="${cx.toFixed(1)}" y="${(cy + 6).toFixed(1)}" class="pcode sm">${escH(pc.code)}</text>`);
+  });
+  return `<svg class="cut" viewBox="-4 -4 ${(w + 8).toFixed(1)} ${(h + 8).toFixed(1)}" role="img" aria-label="Plan de découpe du panneau ${escH(SH.nom)}">${out.join('')}</svg>`;
 }
 function linesFor(i) {
   const p = S.result[i], cu = S.custom[i]; if (!p || !cu) return [];
@@ -3350,10 +3460,44 @@ function renderStep() {
   }
 }
 function tagsRow(label, items, cls) { const w = document.createElement('div'); w.className = 'tags'; const l = document.createElement('span'); l.className = 'subh'; l.textContent = label; l.style.width = '100%'; w.appendChild(l); items.forEach((t) => { const s = document.createElement('span'); s.className = 'tag ' + (cls || ''); s.textContent = t; w.appendChild(s); }); return w; }
+/* L'onglet Découpe : un plan par panneau à acheter, avec les pièces dedans et ce qui reste.
+   C'est la feuille qu'on tend au comptoir du service découpe, ou qu'on garde sous les yeux à la scie. */
+function renderCut() {
+  const box = $('#nCut'); box.innerHTML = '';
+  const p = currentProp(), cu = S.custom[S.active], N = S.notice;
+  if (!p || !cu || !N) return;
+  const plans = cutPlans(p, cu, N);
+  if (!plans.length) {
+    box.innerHTML = '<p class="muted small">Ce meuble est monté avec des caissons tout faits : il n\u2019y a pas de panneau à découper.</p>';
+    return;
+  }
+  const head = document.createElement('div'); head.className = 'urow cuthead';
+  head.innerHTML = `<p class="small muted" style="flex:1">Trait de scie compté à ${KERF} mm entre deux coupes. Les pièces tournées (en orange) ont le fil du bois en travers du panneau.</p>${unitSeg()}`;
+  box.appendChild(head);
+  plans.forEach((g) => {
+    const SH = g.sheet;
+    const sec = document.createElement('section'); sec.className = 'cutgrp';
+    const nb = g.boards.length, over = g.boards.filter((b) => b.over).length;
+    sec.innerHTML = `<p class="sublbl">${escH(g.what)}</p>
+      <p class="cutbuy"><b>${nb - over} × ${escH(SH.nom)}</b><span class="muted"> · ${escH(dimx(SH.L, SH.l))} par panneau</span></p>`;
+    g.boards.forEach((b, i) => {
+      const fig = document.createElement('figure'); fig.className = 'cutfig';
+      if (b.over) {
+        fig.innerHTML = `<figcaption class="warnbox">${escH(b.pieces[0].nom)} (${escH(b.pieces[0].code)}) fait ${escH(dimx(b.pieces[0].L, b.pieces[0].l))} : trop grand pour ce panneau. Il faut le faire en deux morceaux, ou prendre un panneau plus grand.</figcaption>`;
+      } else {
+        const used = b.pieces.reduce((a, x) => a + x.w * x.h, 0) / (SH.L * SH.l);
+        fig.innerHTML = `<p class="clab">Panneau ${i + 1} sur ${nb - over} · ${Math.round(used * 100)} % utilisé</p>${cutSVG(b, SH)}
+          <figcaption>${b.pieces.map((x) => `<span class="cutleg${x.rot ? ' rot' : ''}"><b>${escH(x.code)}</b> ${escH(x.nom)} · ${escH(dimx(x.L, x.l))}${x.rot ? ' · tournée' : ''}</span>`).join('')}</figcaption>`;
+      }
+      sec.appendChild(fig);
+    });
+    box.appendChild(sec);
+  });
+}
 function renderNotice() {
   const N = S.notice; if (!N) return; const cu = S.custom[S.active];
   document.querySelectorAll('#nTabs button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tab === S.ntab)));
-  $('#nSteps').hidden = S.ntab !== 'steps'; $('#nParts').hidden = S.ntab !== 'parts'; $('#nHw').hidden = S.ntab !== 'hw'; $('#nTools').hidden = S.ntab !== 'tools';
+  $('#nSteps').hidden = S.ntab !== 'steps'; $('#nCut').hidden = S.ntab !== 'cut'; $('#nParts').hidden = S.ntab !== 'parts'; $('#nHw').hidden = S.ntab !== 'hw'; $('#nTools').hidden = S.ntab !== 'tools';
   if (S.ntab === 'steps') {
     S.nstep = clamp(S.nstep, 0, N.steps.length - 1); const st = N.steps[S.nstep];
     $('#sTitle').textContent = st.title; $('#sCount').textContent = `Étape ${S.nstep + 1} sur ${N.steps.length}`;
@@ -3365,6 +3509,8 @@ function renderNotice() {
     const lk = $('#sLinks'); lk.innerHTML = ''; st.links.forEach((l) => { const a = document.createElement('a'); a.href = l.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = l.label + ' ↗'; lk.appendChild(a); lk.appendChild(document.createElement('br')); });
     $('#sPrev').disabled = S.nstep === 0; $('#sNext').disabled = S.nstep >= N.steps.length - 1;
     renderStep();
+  } else if (S.ntab === 'cut') {
+    renderCut();
   } else if (S.ntab === 'parts') {
     const tb = $('#partsBody'); tb.innerHTML = '';
     N.parts.forEach((p) => { const tr = document.createElement('tr'); const a = document.createElement('td'); a.className = 'code'; a.textContent = p.code; const b = document.createElement('td'); b.textContent = p.nom; const c = document.createElement('td'); c.className = 'n'; c.textContent = p.dims; tr.append(a, b, c); tb.appendChild(tr); });
@@ -3450,13 +3596,13 @@ renderZones();
 show(-1);
 /* The build the phone is actually running, printed on the home screen. Three rounds were spent wondering
    whether a change had arrived at all; now the answer is on screen. */
-const BUILD = 'coteo-v7';
+const BUILD = 'coteo-v8';
 (() => { const t = $('#buildTag'); if (t) t.textContent = BUILD; })();
 // the first screen is ready: let the launch mark fade out rather than cut
 requestAnimationFrame(() => requestAnimationFrame(() => {
   const b = $('#boot'); if (!b) return; b.style.opacity = '0'; setTimeout(() => b.remove(), 360);
 }));
-if (new URLSearchParams(location.search).has('debug')) window.COTEO_DEBUG = { E, S, PH, T, setPhoto, zonePose, ACC, renderResult, generate, drawPhotoView, cellOp, renderCell, linesFor, caisFit, caisSys, caissonLines, frontsOf, layoutModule, noticeFor };
+if (new URLSearchParams(location.search).has('debug')) window.COTEO_DEBUG = { E, S, PH, T, setPhoto, zonePose, ACC, renderResult, generate, drawPhotoView, cellOp, renderCell, linesFor, caisFit, caisSys, caissonLines, frontsOf, layoutModule, noticeFor, makePdf, cutPlans, renderNotice, renderCut, setUnit };
 /* Developer hook used to render the preview pictures of the project cards: ?shot=tv */
 (function () {
   const id = new URLSearchParams(location.search).get('shot'); if (!id) return;

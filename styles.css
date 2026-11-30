@@ -779,3 +779,25 @@ body.celledit .coach{display:none}
 .useg button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .elevhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .cote .u .uu{font-family:var(--f-num);font-size:11.5px;color:var(--muted)}
+
+/* Les plans de découpe : un panneau à l'échelle, les pièces dedans, la chute en clair. Le dessin est à
+   plat et sans ombre, comme une feuille d'atelier — c'est ce qu'on tend au comptoir du service découpe. */
+.seg.five{grid-template-columns:repeat(5,minmax(0,1fr))}
+.seg.five button{font-size:12px;padding:0 4px}
+.cuthead{align-items:flex-start;gap:14px}
+.cutgrp{display:flex;flex-direction:column;gap:10px}
+.cutbuy{font-size:14px}
+.cutbuy b{font-family:var(--f-num);font-size:13px}
+.cutfig{margin:0;display:flex;flex-direction:column;gap:7px}
+.cut{display:block;width:100%;height:auto;overflow:visible}
+.cut .sheet{fill:var(--surface2);stroke:var(--ink);stroke-width:2;vector-effect:non-scaling-stroke}
+.cut .pc{fill:#fff;stroke:var(--ink);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.cut .pc.rot{fill:var(--accent-soft);stroke:var(--accent)}
+.cut text{font-family:var(--f-num);text-anchor:middle;fill:var(--ink)}
+.cut .pcode{font-size:26px;font-weight:600}
+.cut .pcode.sm{font-size:16px}
+.cut .pdim{font-size:17px;fill:var(--muted)}
+.cutfig figcaption{display:flex;flex-wrap:wrap;gap:4px 14px}
+.cutleg{font-size:11.5px;color:var(--muted)}
+.cutleg b{font-family:var(--f-num);color:var(--ink);font-size:11px;margin-right:3px}
+.cutleg.rot b{color:var(--accent)}
