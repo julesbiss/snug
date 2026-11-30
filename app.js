@@ -341,6 +341,33 @@ function pill(g, x, y, txt, k, strong) {
    in the photo with the very same camera. z.x/z.y/z.w/z.h stay the bounding box of the 4 corners. */
 const R10 = (v) => Math.round(v / 10) * 10;
 function zq(z) { return z.q || (z.q = [[z.x, z.y], [z.x + z.w, z.y], [z.x + z.w, z.y + z.h], [z.x, z.y + z.h]]); }
+/* ================= la zone, un rectangle sur le mur =================
+   Le premier modele etait un quadrilatere libre : quatre coins independants, chacun tire a part. Mathema-
+   tiquement juste — c'est ce qu'il faut pour une photo de biais — mais a l'usage, chaque coin tire
+   deformait la zone dans tous les sens, et personne ne savait comment la remettre d'aplomb.
+   Une zone est donc d'abord un rectangle : on le deplace en le glissant, on l'agrandit par un coin, et il
+   reste un rectangle. Ce qu'une photo de biais change, c'est une seule chose — le cote le plus loin parait
+   plus court — et ca se regle avec un seul curseur, l'angle du mur. Les quatre coins du modele en sont
+   deduits, et tout le reste (la pose 3D, les cotes, le rendu dans la photo) continue d'en partir. */
+const ANG_MAX = 40;
+function rectToQ(z) {
+  const r = z.rect; if (!r) return;
+  const a = clamp(num(z.ang), -ANG_MAX, ANG_MAX) * Math.PI / 180;
+  const d = r.h * Math.min(.42, Math.abs(Math.sin(a)) * .55) / 2;   // de combien le cote lointain raccourcit, en haut et en bas
+  const tl = [r.x, r.y], bl = [r.x, r.y + r.h], tr = [r.x + r.w, r.y], br = [r.x + r.w, r.y + r.h];
+  if (a > 0) { tr[1] += d; br[1] -= d; } else if (a < 0) { tl[1] += d; bl[1] -= d; }
+  z.q = [tl, tr, br, bl]; z._pk = null;
+}
+function presetRect() {
+  const tall = ['dressing', 'biblio', 'escalier'].includes(S.project);
+  return tall ? { x: .2, y: .14, w: .6, h: .72 } : { x: .12, y: .46, w: .76, h: .34 };
+}
+function rectZone(x, y, w, h, extra) {
+  const z = { rect: { x, y, w, h }, ang: 0, A: '', B: '', C: '', D: 0, man: {}, dr: .22, ...(extra || {}) };
+  rectToQ(z); zBox(z); return z;
+}
+// le retrait du cote lointain, pour qu'un coin tire sur ce cote-la tombe sous le doigt
+function rectInset(z) { const a = clamp(num(z.ang), -ANG_MAX, ANG_MAX) * Math.PI / 180; return { side: a > 0 ? 'R' : a < 0 ? 'L' : '', d: z.rect.h * Math.min(.42, Math.abs(Math.sin(a)) * .55) / 2 }; }
 function zBox(z) { const q = zq(z), xs = q.map((p) => p[0]), ys = q.map((p) => p[1]); z.x = Math.min(...xs); z.y = Math.min(...ys); z.w = Math.max(...xs) - z.x; z.h = Math.max(...ys) - z.y; }
 function zMan(z) { return z.man || (z.man = { A: !!pos(z.A), B: !!pos(z.B), C: !!pos(z.C) }); }
 function zDepth(z) { const m = zMan(z); return m.C && pos(z.C) && pos(z.A) ? clamp(pos(z.C) / pos(z.A), .02, 3) : (z.dr || (z.dr = pos(z.C) && pos(z.A) ? pos(z.C) / pos(z.A) : .22)); }
@@ -500,14 +527,40 @@ function drawZonesOn(g, W, H, zones, sel, full, k) {
     g.fillStyle = '#17130C'; g.font = `700 ${Math.round(12 * k)}px "Geist", system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(i + 1), nx, ny + .5 * k);
     if (on) {
       // the 4 corners on the wall
-      zq(z).map(([a, b]) => [a * W, b * H]).forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 9 * k, 0, Math.PI * 2); g.fillStyle = 'rgba(14,15,17,.75)'; g.fill(); g.strokeStyle = GOLD; g.lineWidth = 2.4 * k; g.stroke(); g.beginPath(); g.arc(x, y, 2.6 * k, 0, Math.PI * 2); g.fillStyle = GOLD; g.fill(); });
+      /* Des poignees qu'on voit et qu'on vise : un disque blanc de bonne taille, avec une fleche qui dit
+         dans quel sens il tire. Les petits points d'avant ne se distinguaient pas de la photo. */
+      const cq = zq(z).map(([a, b]) => [a * W, b * H]), cx0 = cq.reduce((t, p) => t + p[0], 0) / 4, cy0 = cq.reduce((t, p) => t + p[1], 0) / 4;
+      cq.forEach(([x, y]) => {
+        const R = 15 * k;
+        g.save(); g.shadowColor = 'rgba(17,54,62,.35)'; g.shadowBlur = 10 * k; g.shadowOffsetY = 3 * k;
+        g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2); g.fillStyle = '#FFFFFF'; g.fill(); g.restore();
+        g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2); g.strokeStyle = GOLD; g.lineWidth = 2.6 * k; g.stroke();
+        // la fleche pointe vers l'exterieur : on tire le coin pour agrandir
+        const ux = Math.sign(x - cx0) || 1, uy = Math.sign(y - cy0) || 1, a = 5.5 * k;
+        g.strokeStyle = '#11363E'; g.lineWidth = 2.2 * k; g.lineCap = 'round'; g.lineJoin = 'round';
+        g.beginPath(); g.moveTo(x - ux * a, y - uy * a); g.lineTo(x + ux * a, y + uy * a);
+        g.moveTo(x + ux * a, y + uy * a - uy * a * .9); g.lineTo(x + ux * a, y + uy * a); g.lineTo(x + ux * a - ux * a * .9, y + uy * a); g.stroke();
+      });
+      if (z.rect) {   // au centre, la croix de deplacement : glisser ici deplace toute la zone
+        const R = 17 * k;
+        g.save(); g.shadowColor = 'rgba(17,54,62,.35)'; g.shadowBlur = 12 * k; g.shadowOffsetY = 3 * k;
+        g.beginPath(); g.arc(cx0, cy0, R, 0, Math.PI * 2); g.fillStyle = 'rgba(17,54,62,.88)'; g.fill(); g.restore();
+        g.strokeStyle = '#FFFFFF'; g.lineWidth = 2 * k; g.lineCap = 'round'; g.lineJoin = 'round'; const a = 8 * k, h2 = 3.2 * k;
+        g.beginPath(); g.moveTo(cx0 - a, cy0); g.lineTo(cx0 + a, cy0); g.moveTo(cx0, cy0 - a); g.lineTo(cx0, cy0 + a);
+        [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => { g.moveTo(cx0 + dx * a - dy * h2 - dx * h2, cy0 + dy * a - dx * h2 - dy * h2); g.lineTo(cx0 + dx * a, cy0 + dy * a); g.lineTo(cx0 + dx * a + dy * h2 - dx * h2, cy0 + dy * a + dx * h2 - dy * h2); });
+        g.stroke();
+      }
       // depth handle: the front corner that sits best inside the photo
       const inside = ([x, y]) => x > 24 * k && x < W - 24 * k && y > 24 * k && y < H - 24 * k;
+      /* Une zone rectangle n'a pas de poignee de profondeur : elle tombait sur un coin et rendait le geste
+         ambigu. Sa profondeur est le chiffre C, calcule d'apres la photo et corrigeable a la main. */
       const hi = [3, 2, 0, 1].find((j) => inside(fr[j])); const hj = hi === undefined ? 3 : hi, hp = [clamp(fr[hj][0], 16 * k, W - 16 * k), clamp(fr[hj][1], 16 * k, H - 16 * k)];
-      z._dh = { j: hj, x: hp[0], y: hp[1] };
+      z._dh = z.rect ? null : { j: hj, x: hp[0], y: hp[1] };
+      if (!z.rect) {
       g.beginPath(); g.arc(hp[0], hp[1], 11 * k, 0, Math.PI * 2); g.fillStyle = GOLD; g.fill(); g.strokeStyle = '#17130C'; g.lineWidth = 2 * k;
       const ux = hp[0] - bk[hj][0], uy = hp[1] - bk[hj][1], ul = Math.hypot(ux, uy) || 1, ax = ux / ul * 5 * k, ay = uy / ul * 5 * k;
       g.beginPath(); g.moveTo(hp[0] - ax, hp[1] - ay); g.lineTo(hp[0] + ax, hp[1] + ay); g.moveTo(hp[0] + ax - ay * .7 - ax * .6, hp[1] + ay + ax * .7 - ay * .6); g.lineTo(hp[0] + ax, hp[1] + ay); g.lineTo(hp[0] + ax + ay * .7 - ax * .6, hp[1] + ay - ax * .7 - ay * .6); g.stroke();
+      }
       // Les obstacles marques sur ce mur : poses a plat sur la face avant de la zone, hachures.
       (z.obs || []).forEach((ob) => {
         const s0 = Math.min(ob.s0, ob.s1), s1 = Math.max(ob.s0, ob.s1), t0 = Math.min(ob.t0, ob.t1), t1 = Math.max(ob.t0, ob.t1);
@@ -517,6 +570,7 @@ function drawZonesOn(g, W, H, zones, sel, full, k) {
         g.font = `700 ${Math.round(11 * k)}px "Geist", system-ui, sans-serif`; g.fillStyle = '#FFFFFF'; g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText(obsDef(ob.kind)[1].split(' ')[0], cx, cy);
       });
+      
       // measures: A under the front, B beside it, C along the depth
       const lbl = (key) => `${key}  ${!m[key] && pos(z[key]) ? '≈ ' : ''}${fmtMM(z[key])}`, mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
       const pa = mid(fr[3], fr[2]), pb = mid(fr[1], fr[2]), oj = hj === 3 ? 2 : hj === 2 ? 3 : hj === 0 ? 1 : 0, pc = mid(bk[oj], fr[oj]);
@@ -583,10 +637,10 @@ function setDrawing(on) {
     const p = pt(cx, cy), k = p.sx, X = p.rx * k, Y = p.ry * k, W = cv.width, H = cv.height;
     const z = S.zones[S.sel];
     if (z) { // corners first: they must stay reachable even under a label
-      const q = zq(z); let best = -1, bd = 24 * k;
+      const q = zq(z); let best = -1, bd = 30 * k;
       q.forEach(([a, b], j) => { const d = Math.hypot(X - a * W, Y - b * H); if (d < bd) { bd = d; best = j; } });
       if (best >= 0) return { type: 'corner', c: best, i: S.sel };
-      if (z._dh && Math.hypot(X - z._dh.x, Y - z._dh.y) < 24 * k) return { type: 'depth', i: S.sel };
+      if (!z.rect && z._dh && Math.hypot(X - z._dh.x, Y - z._dh.y) < 24 * k) return { type: 'depth', i: S.sel };
     }
     for (const l of S.zoneLabels || []) if (X >= l.r.x - 4 * k && X <= l.r.x + l.r.w + 4 * k && Y >= l.r.y - 6 * k && Y <= l.r.y + l.r.h + 6 * k) return { type: 'label', l };
     for (let i = S.zones.length - 1; i >= 0; i--) {
@@ -614,7 +668,7 @@ function setDrawing(on) {
     const h = hitTest(e.clientX, e.clientY); if (!h) return;
     if (h.type === 'label') { act = { h, x0: e.clientX, y0: e.clientY }; return; }
     if (h.i !== S.sel) { S.sel = h.i; renderZones(); }
-    const z = S.zones[h.i]; act = { h, start: pt(e.clientX, e.clientY), q0: zq(z).map((c) => [...c]), x0: e.clientX, y0: e.clientY };
+    const z = S.zones[h.i]; act = { h, start: pt(e.clientX, e.clientY), q0: zq(z).map((c) => [...c]), r0: z.rect ? { ...z.rect } : null, x0: e.clientX, y0: e.clientY };
     cv.setPointerCapture(e.pointerId); S.zonesTouched = true; $('.zonetip').hidden = true;
     if (h.type === 'corner') S.loupe = { x: z.q[h.c][0], y: z.q[h.c][1] };
     drawCotes();
@@ -625,7 +679,27 @@ function setDrawing(on) {
       if (st) { S.obsRect.s1 = st[0]; S.obsRect.t1 = st[1]; } queueDraw(); return; }
     if (act.h.type === 'draw') { S.drawRect.x1 = p.x; S.drawRect.y1 = p.y; queueDraw(); return; }
     const z = S.zones[act.h.i], dx = p.x - act.start.x, dy = p.y - act.start.y;
-    if (act.h.type === 'move') {
+    if (z.rect && act.r0 && (act.h.type === 'move' || act.h.type === 'corner')) {
+      const r0 = act.r0, MINW = .08, MINH = .05;
+      if (act.h.type === 'move') {
+        // toute la zone suit le doigt, sans jamais sortir de la photo
+        z.rect = { ...r0, x: clamp(r0.x + dx, 0, 1 - r0.w), y: clamp(r0.y + dy, 0, 1 - r0.h) };
+      } else {
+        /* Un coin tire, le coin oppose reste ou il est : la zone s'agrandit ou se reduit, et reste un
+           rectangle. Sur le cote lointain d'un mur de biais, le coin affiche est en retrait du rectangle ;
+           on rend ce retrait au doigt, sinon la zone sauterait d'un cran au premier contact. */
+        const c = act.h.c, ins = rectInset({ ...z, rect: r0 });
+        const onFar = (ins.side === 'R' && (c === 1 || c === 2)) || (ins.side === 'L' && (c === 0 || c === 3));
+        const fx = clamp(p.x, 0, 1), fy0 = clamp(p.y, 0, 1);
+        const fy = onFar ? (c === 0 || c === 1 ? fy0 - ins.d : fy0 + ins.d) : fy0;
+        let x0 = r0.x, x1 = r0.x + r0.w, y0 = r0.y, y1 = r0.y + r0.h;
+        if (c === 0 || c === 3) x0 = Math.min(fx, x1 - MINW); else x1 = Math.max(fx, x0 + MINW);
+        if (c === 0 || c === 1) y0 = Math.min(fy, y1 - MINH); else y1 = Math.max(fy, y0 + MINH);
+        z.rect = { x: clamp(x0, 0, 1), y: clamp(y0, 0, 1), w: clamp(x1, 0, 1) - clamp(x0, 0, 1), h: clamp(y1, 0, 1) - clamp(y0, 0, 1) };
+        S.loupe = { x: fx, y: fy0 };
+      }
+      rectToQ(z);
+    } else if (act.h.type === 'move') {
       const xs = act.q0.map((c) => c[0]), ys = act.q0.map((c) => c[1]), mx = clamp(dx, -Math.min(...xs), 1 - Math.max(...xs)), my = clamp(dy, -Math.min(...ys), 1 - Math.max(...ys));
       z.q = act.q0.map(([a, b]) => [a + mx, b + my]);
     } else if (act.h.type === 'corner') {
@@ -661,7 +735,7 @@ function setDrawing(on) {
       const d = S.drawRect; S.drawRect = null;
       if (e.type === 'pointerup' && d && Math.abs(d.x1 - d.x0) > .08 && Math.abs(d.y1 - d.y0) > .05) {
         const x = Math.min(d.x0, d.x1), y = Math.min(d.y0, d.y1), w = Math.abs(d.x1 - d.x0), h = Math.abs(d.y1 - d.y0);
-        S.zones.push({ x, y, w, h, q: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], A: '', B: '', C: '', D: 0, man: {}, dr: .22 }); S.sel = S.zones.length - 1; S.zonesTouched = false;
+        S.zones.push(rectZone(x, y, w, h)); S.sel = S.zones.length - 1; S.zonesTouched = false;
         setDrawing(false); renderZones(); drawCotes(); return;
       }
       drawCotes(); if (e.type === 'pointerup') toast('Glissez le doigt en diagonale, d’un coin à l’autre'); return;
@@ -677,7 +751,26 @@ function setDrawing(on) {
     drawCotes();
   };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
-  $('#drawBtn').onclick = () => setDrawing(true);
+  /* Ajouter une zone pose directement un rectangle a cote des autres. L'ancien bouton armait un mode
+     « dessin » ou il fallait ensuite tracer au doigt : personne ne comprenait qu'il fallait appuyer avant,
+     et on pouvait tracer par-dessus une zone existante. */
+  $('#drawBtn').onclick = () => {
+    const last = S.zones[S.zones.length - 1], r0 = last && last.rect ? last.rect : null;
+    let r = presetRect();
+    if (r0) {
+      // a cote, du cote ou il reste le plus de mur ; s'il n'en reste nulle part, au-dessus ou au-dessous
+      const gap = .03, right = 1 - (r0.x + r0.w) - gap, left = r0.x - gap;
+      if (Math.max(right, left) >= .14) {
+        const w = Math.min(.4, Math.max(right, left));
+        r = right >= left ? { x: r0.x + r0.w + gap, y: r0.y, w, h: r0.h } : { x: r0.x - gap - w, y: r0.y, w, h: r0.h };
+      } else {
+        const h = Math.min(r0.h, .3), above = r0.y - gap - h;
+        r = above >= 0 ? { x: r0.x, y: above, w: r0.w, h } : { x: r0.x, y: Math.min(1 - h, r0.y + r0.h + gap), w: r0.w, h };
+      }
+    }
+    S.zones.push(rectZone(r.x, r.y, r.w, r.h)); S.sel = S.zones.length - 1; S.zonesTouched = true;
+    renderZones(); drawCotes(); tap(10); toast('Zone ajoutée · glissez-la à sa place');
+  };
   $('#drawStart').onclick = () => setDrawing(true);
   $('#drawCancel').onclick = () => setDrawing(false);
 })();
@@ -705,6 +798,11 @@ function renderZones() {
   $('#drawStart').hidden = S.drawing || S.zones.length > 0; $('#drawBtn').hidden = !S.zones.length;
   $('#zoneHint').textContent = !S.zones.length ? '' : S.zones.length > 1 ? `${S.zones.length} zones : chacune devient un module. Touchez une zone pour la sélectionner.` : '';
   $('.zonetip').hidden = !S.zones.length || !!S.zonesTouched;
+  /* L'angle du mur, pour une photo prise de biais : un seul curseur, au lieu de quatre coins a placer un
+     par un. A zero, le rectangle est de face ; vers un cote, le bord lointain raccourcit. */
+  const zs = S.zones[S.sel], ab = $('#angBox');
+  ab.hidden = !(zs && zs.rect && S.photo && !S.example);
+  if (!ab.hidden) { $('#angIn').value = String(Math.round(num(zs.ang))); angLabel(num(zs.ang)); }
   $('#zoneUnit').innerHTML = S.zones.length ? unitSeg('Vos cotes en') : '';
   S.zones.forEach((z, i) => {
     const card = document.createElement('div'); card.className = 'card zonecard' + (i === S.sel ? ' sel' : '');
@@ -754,6 +852,12 @@ function renderObs(card, z, i) {
     row.querySelector('.obsdel').onclick = () => { z.obs.splice(j, 1); renderZones(); drawCotes(); };
   });
 }
+function angLabel(v) { $('#angVal').textContent = Math.abs(v) < 2 ? 'de face' : `${Math.abs(Math.round(v))}° vers la ${v > 0 ? 'droite' : 'gauche'}`; }
+$('#angIn').addEventListener('input', (e) => {
+  const z = S.zones[S.sel]; if (!z || !z.rect) return;
+  let v = +e.target.value; if (Math.abs(v) < 3) v = 0;              // un cran a « de face » : c'est le cas le plus courant
+  z.ang = v; rectToQ(z); zBox(z); zoneAuto(z); syncZoneInputs(S.sel); angLabel(v); drawCotes();
+});
 const zonesOk = () => S.zones.length > 0 && S.zones.every((z) => pos(z.A) && pos(z.B) && pos(z.C));
 
 /* ================= profile options ================= */
@@ -826,7 +930,7 @@ function show(step) {
   $('#nextBtn').textContent = step === 3 ? 'Voir mes 3 meubles' : (step === 4 ? 'Nouveau projet' : 'Continuer');
   $('#backBtn').textContent = 'Retour';
   if (step === 0) drawPhoto($('#cv0'));
-  if (step === 1) { if (!S.zones.length && S.example && !S.zonesTouched) S.zones.push({ x: .12, y: .4, w: .76, h: .38, A: '', B: '', C: '', D: 0, man: {}, dr: .22 }); setDrawing(false); renderZones(); requestAnimationFrame(drawCotes); }
+  if (step === 1) { if (!S.zones.length) { const r = presetRect(); S.zones.push(rectZone(r.x, r.y, r.w, r.h)); S.sel = 0; } setDrawing(false); renderZones(); requestAnimationFrame(drawCotes); }
   if (step === 2) renderItems();
   document.body.classList.toggle('cfg', step === 4); if (step !== 4) document.body.classList.remove('celledit', 'longpane');
   if (step === 4 && currentProp()) renderResult(); else stopLoop();
@@ -1108,7 +1212,7 @@ async function aiPhoto() {
     $('#aiApply').onclick = () => {
       if (proj) S.project = proj[0];
       const it = curItems(); objs.forEach(([k, v]) => { const def = ENG.itemsOf(S.project).find((i) => i.id === k); it[k] = Math.min(def.max || 1, Math.round(+v)); });
-      if (zoneOk) { const c = (v) => clamp(+v, 0, 1); const zz = { x: c(z.x), y: c(z.y), w: Math.min(c(z.w), 1 - c(z.x)), h: Math.min(c(z.h), 1 - c(z.y)), A: '', B: '', C: '', D: 0, est: r.estimation_mm || null }; S.zones = [zz]; S.sel = 0; }
+      if (zoneOk) { const c = (v) => clamp(+v, 0, 1); const zz = rectZone(c(z.x), c(z.y), Math.min(c(z.w), 1 - c(z.x)), Math.min(c(z.h), 1 - c(z.y)), { est: r.estimation_mm || null }); S.zones = [zz]; S.sel = 0; }
       S.aiNotes = notes; renderAiNotes(); renderOptions();
       aiCard(el, `<div class="aihead">${SPARK}<b>Suggestions appliquées</b></div><p class="muted small">Il reste à mesurer : les valeurs grisées sont des estimations.</p>`);
       toast('Suggestions de l’IA appliquées');
@@ -4030,7 +4134,7 @@ renderZones();
 show(-1);
 /* The build the phone is actually running, printed on the home screen. Three rounds were spent wondering
    whether a change had arrived at all; now the answer is on screen. */
-const BUILD = 'coteo-v17';
+const BUILD = 'coteo-v18';
 (() => { const t = $('#buildTag'); if (t) t.textContent = BUILD; })();
 // the first screen is ready: let the launch mark fade out rather than cut
 requestAnimationFrame(() => requestAnimationFrame(() => {
