@@ -288,13 +288,24 @@ function specsFor(ctx) {
    Les trois propositions gardent ce schema et ne different que par le soin : deux tiroirs caches ou trois,
    et des portes coulissantes en Optimale quand le dressing est assez large pour les justifier. */
 const ROD_MIN_H = 950, LONG_HANG = 1400;
+/* Quand rien n'est coche, on ne laisse pas un dressing vide de sens : on prend la repartition qu'un
+   agenceur poserait sur cette largeur, une colonne tous les 60 cm environ — une penderie longue des trois
+   colonnes, une penderie courte sur deux, et des lingeres pour le reste. Rien n'est coche pour autant
+   dans la liste : c'est le meuble qui est pro, pas la liste qui est remplie d'office. */
+const DRESS_KEYS = ['penderie_l', 'penderie_c', 'pulls', 'tiroirs', 'chaussures', 'linge'];
+function dressDefault(it0, m) {
+  if (DRESS_KEYS.some((k) => num(it0[k]) > 0)) return it0;
+  const n = clamp(Math.round((num(m.largeur_mm) - T) / (600 + T)), 1, 6);
+  return { ...it0, penderie_l: n >= 3 ? 1 : 0, penderie_c: Math.max(1, Math.floor((n - 1) / 2)), pulls: n >= 2 ? 2 : 0, tiroirs: n >= 2 ? 2 : 0, _cols: n };
+}
 function proDressing(ctx, vi, mods) {
   if (ctx.project !== 'dressing') return;
-  const it = ctx.items || {};
-  const extraShelves = Math.round(num(it.pulls) / 2) + num(it.chaussures) + num(it.linge) * 2;
+  const it0 = ctx.items || {};
   mods.forEach((m) => {
     const cols = m.colonnes.filter((c) => !c.knee && !c.vide);
     if (!cols.length) return;
+    const it = dressDefault(it0, m);
+    const extraShelves = Math.round(num(it.pulls) / 2) + num(it.chaussures) + num(it.linge) * 2;
     const runW = cols.reduce((a, c) => a + num(c.largeur_mm), 0);
     const sliding = vi === 2 && runW >= 1500;
     const front = sliding ? 'coulissant' : 'porte';
@@ -306,7 +317,7 @@ function proDressing(ctx, vi, mods) {
     /* S'il manque une colonne pour loger toutes les penderies et la lingere, et que le mur le permet, on la
        cree : quatre colonnes de 58 cm valent mieux que trois et une penderie oubliee. Seulement en panneaux
        sur mesure — un caisson du commerce garde la largeur de son catalogue. */
-    const wantN = (depthOk ? num(it.penderie_l) + num(it.penderie_c) : 0) + wantLin;
+    const wantN = Math.max(num(it._cols), (depthOk ? num(it.penderie_l) + num(it.penderie_c) : 0) + wantLin);
     if (m.fabrication !== 'caissons' && wantN > cols.length && cols.length === m.colonnes.length) {
       const innerW = num(m.largeur_mm) - 2 * T, maxN = Math.max(1, Math.floor((innerW + T) / (450 + T)));
       const n2 = Math.min(wantN, maxN);
@@ -317,7 +328,9 @@ function proDressing(ctx, vi, mods) {
       }
     }
     const n = cols.length;
-    const nLin = Math.min(n, Math.max(wantLin, n - num(it.penderie_l) - num(it.penderie_c)));
+    let nLin = Math.min(n, Math.max(wantLin, n - num(it.penderie_l) - num(it.penderie_c)));
+    // un dressing sans une seule tringle n'en est pas un : faute de place, la lingere cede la sienne
+    if (depthOk && num(it.penderie_l) + num(it.penderie_c) > 0 && nLin >= n) nLin = n - 1;
     const nLong = depthOk ? Math.min(num(it.penderie_l), n - nLin) : 0;
     const nShort = depthOk ? Math.min(num(it.penderie_c), n - nLin - nLong) : 0;
     const roles = [...Array(nLong).fill('long'), ...Array(Math.ceil((n - nLong - nShort) / 2)).fill('lin'),

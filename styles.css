@@ -973,3 +973,22 @@ body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
   .navbar.stuck{background:rgba(255,255,255,.97)}
 }
+
+/* Les cotes dessinees pendant qu'on tire une fleche : un trait de plan, deux traits de fin, la valeur dans
+   une pastille. Sous les poignees, au-dessus du meuble. */
+.cotes3d{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;overflow:visible}
+.cotes3d:empty{display:none}
+.cotes3d .cl{stroke:var(--ink);stroke-width:1.5;stroke-linecap:round;opacity:.62}
+.cotes3d .cl.hot{stroke:var(--accent);stroke-width:2.2;opacity:1}
+.cotes3d .cpill{filter:drop-shadow(0 3px 8px rgba(17,54,62,.22))}
+.cotes3d .cpill rect{fill:rgba(255,255,255,.9);stroke:rgba(17,54,62,.14);stroke-width:1}
+.cotes3d .cpill text{font:650 13px/1 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;fill:var(--ink);text-anchor:middle;font-variant-numeric:tabular-nums}
+.cotes3d .cpill.hot rect{fill:var(--accent);stroke:rgba(255,255,255,.7)}
+.cotes3d .cpill.hot text{fill:#fff}
+/* Pendant le geste, la scene se vide de ses boutons : il ne reste que le meuble, ses cotes et la bulle,
+   qui prend la place du selecteur Cases/Cotes au lieu de se coller dessous. */
+.stagewrap .overlay{transition:opacity .2s}
+body.gripping .stagewrap .overlay{opacity:0;pointer-events:none}
+.gripinfo{top:14px}
+body.gripping #pDims b{color:var(--accent)}
+body.gripping .grip:not(.on){opacity:.16;transition:opacity .2s}

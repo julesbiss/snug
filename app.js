@@ -90,59 +90,43 @@ const PROJECTS = [['tv', 'Meuble TV', 'Bas, multimédia', 'M4 30h40v8H4z M8 38v3
 /* ================= les formes pre-proposees =================
    Choisir « dressing » ne suffit pas a dessiner un dressing : il faut savoir lequel. Chaque type arrive
    donc avec ses formes courantes, de la plus simple a la plus grande — en crescendo — et chacune porte
-   ses cotes types et son contenu type. La zone part de la forme choisie au lieu d'une boite vide, et la
-   premiere proposition est deja celle qu'un professionnel aurait faite. On corrige ensuite avec ses
-   propres mesures.
+   ses cotes types. Une forme ne choisit pas a votre place ce que vous rangez : pas de television ni
+   d'enceinte cochees d'office. Elle ne fixe que sa structure (sous un escalier : le nombre de marches,
+   le sens de la pente, la hauteur du bas). La zone part de la forme choisie au lieu d'une boite vide, et
+   on corrige ensuite avec ses propres mesures.
    Une forme, c'est une ou plusieurs zones : x depuis la gauche et D depuis le sol, en millimetres. */
 const SHAPES = {
   tv: [
-    { id: 'tv_long', nom: 'Bas et long', hint: '2 m, sur pieds', zones: [{ x: 0, A: 2000, B: 500, C: 420, D: 0 }],
-      items: { tv: 1, box: 1, ampli: 1, tiroirs: 2, vinyles: 1, robot: 1 } },
-    { id: 'tv_compact', nom: 'Compact', hint: '1,40 m', zones: [{ x: 0, A: 1400, B: 600, C: 400, D: 0 }],
-      items: { tv: 1, box: 1, tiroirs: 2, robot: 1 } },
-    { id: 'tv_suspendu', nom: 'Suspendu', hint: 'fixé au mur, 25 cm du sol', zones: [{ x: 0, A: 1800, B: 400, C: 380, D: 250 }],
-      items: { tv: 1, box: 1, console: 1, tiroirs: 2 } },
-    { id: 'tv_colonnes', nom: 'Avec colonnes', hint: 'bas + 2 colonnes', zones: [{ x: 0, A: 450, B: 1900, C: 350, D: 0 }, { x: 470, A: 1800, B: 500, C: 420, D: 0 }, { x: 2290, A: 450, B: 1900, C: 350, D: 0 }],
-      items: { tv: 1, box: 1, ampli: 1, tiroirs: 2, livres: 4, deco: 2 } }],
+    { id: 'tv_long', nom: 'Bas et long', hint: '2 m, sur pieds', zones: [{ x: 0, A: 2000, B: 500, C: 420, D: 0 }] },
+    { id: 'tv_compact', nom: 'Compact', hint: '1,40 m', zones: [{ x: 0, A: 1400, B: 600, C: 400, D: 0 }] },
+    { id: 'tv_suspendu', nom: 'Suspendu', hint: 'fixé au mur, 25 cm du sol', zones: [{ x: 0, A: 1800, B: 400, C: 380, D: 250 }] },
+    { id: 'tv_colonnes', nom: 'Avec colonnes', hint: 'bas + 2 colonnes', zones: [{ x: 0, A: 450, B: 1900, C: 350, D: 0 }, { x: 470, A: 1800, B: 500, C: 420, D: 0 }, { x: 2290, A: 450, B: 1900, C: 350, D: 0 }] }],
   dressing: [
-    { id: 'dr_2', nom: '2 colonnes', hint: '1,20 m', zones: [{ x: 0, A: 1200, B: 2400, C: 600, D: 0 }],
-      items: { penderie_c: 1, pulls: 3, tiroirs: 2, valises: 1 } },
-    { id: 'dr_3', nom: '3 colonnes', hint: '1,80 m', zones: [{ x: 0, A: 1800, B: 2400, C: 600, D: 0 }],
-      items: { penderie_l: 1, penderie_c: 1, pulls: 3, tiroirs: 3, chaussures: 1, valises: 1 } },
-    { id: 'dr_4', nom: '4 colonnes', hint: '2,40 m', zones: [{ x: 0, A: 2400, B: 2500, C: 600, D: 0 }],
-      items: { penderie_l: 1, penderie_c: 2, pulls: 4, tiroirs: 4, chaussures: 1, valises: 1 } },
-    { id: 'dr_5', nom: 'Grand dressing', hint: '3 m et plus', zones: [{ x: 0, A: 3000, B: 2500, C: 600, D: 0 }],
-      items: { penderie_l: 1, penderie_c: 2, pulls: 6, tiroirs: 6, chaussures: 2, linge: 1, valises: 2 } }],
+    { id: 'dr_2', nom: '2 colonnes', hint: '1,20 m', zones: [{ x: 0, A: 1200, B: 2400, C: 600, D: 0 }] },
+    { id: 'dr_3', nom: '3 colonnes', hint: '1,80 m', zones: [{ x: 0, A: 1800, B: 2400, C: 600, D: 0 }] },
+    { id: 'dr_4', nom: '4 colonnes', hint: '2,40 m', zones: [{ x: 0, A: 2400, B: 2500, C: 600, D: 0 }] },
+    { id: 'dr_5', nom: 'Grand dressing', hint: '3 m et plus', zones: [{ x: 0, A: 3000, B: 2500, C: 600, D: 0 }] }],
   escalier: [
     { id: 'esc_3', nom: '3 marches', hint: '1,80 m', zones: [{ x: 0, A: 1800, B: 2200, C: 600, D: 0 }], steps: 3,
-      items: { marches: 3, pente: 'gauche', h_bas: 900, aspirateur: 1, chaussures: 2, tiroirs: 2 } },
+      struct: { marches: 3, pente: 'gauche', h_bas: 900 } },
     { id: 'esc_4', nom: '4 marches', hint: '2,40 m', zones: [{ x: 0, A: 2400, B: 2300, C: 600, D: 0 }], steps: 4,
-      items: { marches: 4, pente: 'gauche', h_bas: 800, aspirateur: 1, manteaux: 1, chaussures: 2, tiroirs: 2 } },
+      struct: { marches: 4, pente: 'gauche', h_bas: 800 } },
     { id: 'esc_5', nom: '5 marches', hint: '3 m', zones: [{ x: 0, A: 3000, B: 2400, C: 650, D: 0 }], steps: 5,
-      items: { marches: 5, pente: 'gauche', h_bas: 700, aspirateur: 1, manteaux: 1, chaussures: 3, tiroirs: 3, etageres: 2 } },
+      struct: { marches: 5, pente: 'gauche', h_bas: 700 } },
     { id: 'esc_plat', nom: 'Sans pente', hint: 'sous un palier', zones: [{ x: 0, A: 1600, B: 1100, C: 600, D: 0 }],
-      items: { pente: 'aucune', tiroirs: 3, chaussures: 2, etageres: 1 } }],
+      struct: { pente: 'aucune' } }],
   biblio: [
-    { id: 'bib_haute', nom: 'Pleine hauteur', hint: '1,80 × 2,20 m', zones: [{ x: 0, A: 1800, B: 2200, C: 320, D: 0 }],
-      items: { livres: 6, poches: 3, beaux: 2, deco: 2, ferme: 2 } },
-    { id: 'bib_basse', nom: 'Basse', hint: 'à hauteur d’appui', zones: [{ x: 0, A: 1600, B: 900, C: 320, D: 0 }],
-      items: { livres: 3, beaux: 1, vinyles: 1, tiroirs: 2 } },
-    { id: 'bib_porte', nom: 'Autour d’une porte', hint: 'deux colonnes et un pont', zones: [{ x: 0, A: 700, B: 2200, C: 300, D: 0 }, { x: 720, A: 900, B: 420, C: 300, D: 1780 }, { x: 1640, A: 700, B: 2200, C: 300, D: 0 }],
-      items: { livres: 8, poches: 4, beaux: 2, deco: 2 } }],
+    { id: 'bib_haute', nom: 'Pleine hauteur', hint: '1,80 × 2,20 m', zones: [{ x: 0, A: 1800, B: 2200, C: 320, D: 0 }] },
+    { id: 'bib_basse', nom: 'Basse', hint: 'à hauteur d’appui', zones: [{ x: 0, A: 1600, B: 900, C: 320, D: 0 }] },
+    { id: 'bib_porte', nom: 'Autour d’une porte', hint: 'deux colonnes et un pont', zones: [{ x: 0, A: 700, B: 2200, C: 300, D: 0 }, { x: 720, A: 900, B: 420, C: 300, D: 1780 }, { x: 1640, A: 700, B: 2200, C: 300, D: 0 }] }],
   bureau: [
-    { id: 'bur_droit', nom: 'Bureau droit', hint: '1,40 m', zones: [{ x: 0, A: 1400, B: 750, C: 600, D: 0 }],
-      items: { tiroirs: 3, livres: 1 } },
-    { id: 'bur_long', nom: 'Bureau long', hint: '2 m, deux caissons', zones: [{ x: 0, A: 2000, B: 750, C: 650, D: 0 }],
-      items: { tiroirs: 4, classeurs: 1, imprimante: 1 } },
-    { id: 'bur_haut', nom: 'Bureau + étagère', hint: 'rangement au-dessus', zones: [{ x: 0, A: 1600, B: 750, C: 600, D: 0 }, { x: 0, A: 1600, B: 500, C: 300, D: 1350 }],
-      items: { tiroirs: 3, livres: 3 } }],
+    { id: 'bur_droit', nom: 'Bureau droit', hint: '1,40 m', zones: [{ x: 0, A: 1400, B: 750, C: 600, D: 0 }] },
+    { id: 'bur_long', nom: 'Bureau long', hint: '2 m, deux caissons', zones: [{ x: 0, A: 2000, B: 750, C: 650, D: 0 }] },
+    { id: 'bur_haut', nom: 'Bureau + étagère', hint: 'rangement au-dessus', zones: [{ x: 0, A: 1600, B: 750, C: 600, D: 0 }, { x: 0, A: 1600, B: 500, C: 300, D: 1350 }] }],
   autre: [
-    { id: 'aut_bas', nom: 'Meuble bas', hint: '1,20 m', zones: [{ x: 0, A: 1200, B: 850, C: 420, D: 0 }],
-      items: { etageres: 2, tiroirs: 2, ferme: 1 } },
-    { id: 'aut_haut', nom: 'Meuble haut', hint: '2 m de haut', zones: [{ x: 0, A: 1000, B: 2000, C: 420, D: 0 }],
-      items: { etageres: 4, tiroirs: 2, ferme: 2 } },
-    { id: 'aut_mural', nom: 'Mural', hint: 'fixé au mur', zones: [{ x: 0, A: 1200, B: 600, C: 300, D: 1400 }],
-      items: { etageres: 3, deco: 1 } }],
+    { id: 'aut_bas', nom: 'Meuble bas', hint: '1,20 m', zones: [{ x: 0, A: 1200, B: 850, C: 420, D: 0 }] },
+    { id: 'aut_haut', nom: 'Meuble haut', hint: '2 m de haut', zones: [{ x: 0, A: 1000, B: 2000, C: 420, D: 0 }] },
+    { id: 'aut_mural', nom: 'Mural', hint: 'fixé au mur', zones: [{ x: 0, A: 1200, B: 600, C: 300, D: 1400 }] }],
 };
 const shapesOf = (p) => SHAPES[p] || SHAPES.autre;
 /* La silhouette d'une forme, dessinee a l'echelle de ses propres cotes : on reconnait d'un coup d'oeil
@@ -156,7 +140,7 @@ function shapeSVG(sh, pente) {
     const x = ox + z.x * s, w = z.A * s, h = z.B * s, y = floor - (z.D + z.B) * s;
     if (sh.steps) {
       // sous l'escalier : des tranches qui montent avec les marches, et la ligne de l'escalier au-dessus
-      const k = sh.steps, hb = (num(sh.items.h_bas) || 900) * s, left = (pente || 'gauche') === 'gauche';
+      const k = sh.steps, hb = (num(sh.struct && sh.struct.h_bas) || 900) * s, left = (pente || 'gauche') === 'gauche';
       for (let j = 0; j < k; j++) {
         const lo = left ? j : k - 1 - j, hj = hb + (h - hb) * ((lo + .5) / k), xj = x + j * w / k;
         out.push(`<rect x="${(xj + .6).toFixed(1)}" y="${(floor - hj).toFixed(1)}" width="${(w / k - 1.2).toFixed(1)}" height="${hj.toFixed(1)}" rx="1.5" class="sbx"/>`);
@@ -980,15 +964,15 @@ function renderShapes() {
     <button type="button" data-p="droite" aria-pressed="${pente === 'droite'}">vers la droite<svg width="22" height="16" viewBox="0 0 22 16" aria-hidden="true"><path d="M21 15V12h-5V8h-5V4h-5V1H1" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button></div></div>` : '';
   sl.querySelectorAll('button').forEach((b) => { b.onclick = () => { curItems().pente = b.dataset.p; renderShapes(); renderItems(); tap(8); }; });
 }
-/* Appliquer une forme : son contenu type remplace celui du type, et ses zones remplacent celles qu'on
-   n'a pas encore touchees. Une zone deja ajustee a la main n'est jamais ecrasee en silence. */
+/* Appliquer une forme : elle pose sa structure, et ses zones remplacent celles qu'on n'a pas encore
+   touchees. Ce qu'on a choisi de ranger reste tel quel — changer de forme ne coche ni ne decoche rien.
+   Une zone deja ajustee a la main n'est jamais ecrasee en silence. */
 function applyShape(id, quiet) {
   const sh = shapesOf(S.project).find((x) => x.id === id); if (!sh) return;
   S.shape = id;
-  const d = ENG.defaults(S.project); ENG.itemsOf(S.project).forEach((i) => { if (i.kind !== 'choice' && i.kind !== 'number') d[i.id] = 0; });
-  const keepPente = S.itemsBy[S.project] && S.itemsBy[S.project].pente;
-  S.itemsBy[S.project] = { ...d, ...sh.items };
-  if (sh.steps && keepPente && keepPente !== 'aucune') S.itemsBy[S.project].pente = keepPente;
+  const it = curItems(), keepPente = it.pente;
+  Object.assign(it, sh.struct || {});
+  if (sh.steps && keepPente && keepPente !== 'aucune') it.pente = keepPente;
   if (S.zonesTouched && S.zones.length) { if (!quiet) toast('Forme choisie · vos zones dessinées sont gardées'); return; }
   S.zones = zonesFromShape(sh); S.sel = 0; S.fromShape = id;
 }
@@ -2490,16 +2474,62 @@ function renderTabs() {
     b.querySelector('b').textContent = ready ? eur(linesFor(i).reduce((a, l) => a + priceOf(l), 0)) : '—';
   });
 }
-function renderResult() {
-  const p = currentProp(); renderTabs(); if (!p) return;
-  $('#result').hidden = false; if (S.selCell && !cellCtx(S.selCell)) { S.selCell = null; $('#cellSheet').hidden = true; }
-  const d = clamp(Math.round(+p.difficulte || 2), 1, 3); $('#pDiff').textContent = ['Facile', 'Moyen', 'Avancé'][d - 1]; $('#pDiff').className = 'pill d' + d;
-  $('#pTime').textContent = p.duree || ''; $('#pResume').textContent = p.resume || '';
+/* Les cotes de la page : les trois tuiles et le dessin cote. A part, parce qu'on les rejoue pendant qu'on
+   tire une fleche — une cote qui ne bouge qu'au relacher, c'est une cote qu'on ne voit pas changer. */
+function renderDims(p) {
   const Ls = p.modules.map((m, mi) => layoutModule(m, zoneFor(m, mi)));
   const wTot = Ls.reduce((a, L) => a + L.W, 0), hMax = Math.max(...Ls.map((L) => L.H)), dMax = Math.max(...Ls.map((L) => L.D));
   $('#pDims').innerHTML = [['Largeur', wTot, DIM_ICO.w], ['Hauteur', hMax, DIM_ICO.h], ['Profondeur', dMax, DIM_ICO.d]]
     .map(([k, v, ico]) => `<div><span class="dlab">${k}${ico}</span><b>${unum(v)}<i>${UNIT}</i></b></div>`).join('');
   $('#pElev').innerHTML = elevationSVG(p);
+  return { Ls, wTot, hMax, dMax };
+}
+/* Pendant le geste : les cotes de la page et le prix suivent le doigt. Le prix se recalcule pour de vrai
+   (calepinage compris), mais pas plus de sept fois par seconde : au-dela, l'oeil ne voit pas la difference
+   et le telephone, si. */
+let liveT = 0, liveQ = 0;
+function liveNumbers() {
+  const now = performance.now();
+  if (now - liveT < 140) { if (!liveQ) liveQ = setTimeout(() => { liveQ = 0; liveNumbers(); }, 150); return; }
+  liveT = now;
+  const p = currentProp(); if (!p) return;
+  renderDims(p);
+  try {
+    const tot = linesFor(S.active).reduce((a, l) => a + priceOf(l), 0);
+    $('#pPrice').textContent = '≈ ' + eur(tot); $('#pPrice2').textContent = '≈ ' + eur(tot);
+    const bp = $('#barPrice b'); if (bp) bp.textContent = '≈ ' + eur(tot);
+    const tb = $('#propTabs').children[S.active]; if (tb && tb.querySelector('b')) tb.querySelector('b').textContent = eur(tot);
+  } catch {}
+}
+/* La cote dessinee sur le meuble pendant qu'on tire : une ligne a l'echelle, avec ses deux traits de fin et
+   la valeur au milieu, exactement comme sur un plan. C'est elle qu'on regarde pendant le geste — la page,
+   elle, est en dessous. */
+function liveCotes(segs) {
+  const svg = $('#cotes3d'); if (!svg) return;
+  if (!segs || !segs.length || !E.cam) { svg.innerHTML = ''; return; }
+  const cv = $('#cv3d'), W = cv.clientWidth, H = cv.clientHeight;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const P = (G, x, y, z) => { const v = new THREE.Vector3(x, y, z); G.localToWorld(v); v.project(E.cam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; };
+  const out = [];
+  segs.forEach((sg) => {
+    const a = P(sg.G, ...sg.a), b = P(sg.G, ...sg.b);
+    const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, nx = -dy / len * 7, ny = dx / len * 7;
+    const cls = sg.hot ? 'cl hot' : 'cl';
+    out.push(`<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" class="${cls}"/>`);
+    [a, b].forEach((q) => out.push(`<line x1="${(q[0] - nx).toFixed(1)}" y1="${(q[1] - ny).toFixed(1)}" x2="${(q[0] + nx).toFixed(1)}" y2="${(q[1] + ny).toFixed(1)}" class="${cls}"/>`));
+    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, txt = dim(sg.v), tw = txt.length * 7.4 + 18;
+    out.push(`<g class="cpill${sg.hot ? ' hot' : ''}" transform="translate(${mx.toFixed(1)} ${my.toFixed(1)})"><rect x="${(-tw / 2).toFixed(1)}" y="-13" width="${tw.toFixed(1)}" height="26" rx="13"/><text y="4.5">${escH(txt)}</text></g>`);
+  });
+  svg.innerHTML = out.join('');
+}
+// le module tel qu'il est maintenant : pendant le glissement, la 3D est rebatie a chaque image
+const freshMod = (o) => (E.mods || []).find((x) => x.mi === o.mi) || o;
+function renderResult() {
+  const p = currentProp(); renderTabs(); if (!p) return;
+  $('#result').hidden = false; if (S.selCell && !cellCtx(S.selCell)) { S.selCell = null; $('#cellSheet').hidden = true; }
+  const d = clamp(Math.round(+p.difficulte || 2), 1, 3); $('#pDiff').textContent = ['Facile', 'Moyen', 'Avancé'][d - 1]; $('#pDiff').className = 'pill d' + d;
+  $('#pTime').textContent = p.duree || ''; $('#pResume').textContent = p.resume || '';
+  const { Ls, wTot, hMax, dMax } = renderDims(p);
   $('#elevUnit').innerHTML = unitSeg();
   $('#elevCap').textContent = `Cotes en ${UNIT === 'cm' ? 'centimètres' : 'millimètres'}, hors tout. Les cotes sous le dessin sont la largeur de chaque colonne, celles à gauche la hauteur de chaque niveau.`;
   renderSpecs(p, S.custom[S.active] || {}, Ls, wTot, hMax, dMax);
@@ -3711,6 +3741,36 @@ const realColWidths = (m, L) => (m.colonnes || []).map((c, ci) => {
   const cells = L.cells.filter((x) => x.col === ci);
   return cells.length ? Math.max(...cells.map((x) => x.x + x.w)) - Math.min(...cells.map((x) => x.x)) : pos(c && c.largeur_mm, 1);
 });
+/* Retrecir le meuble comme le ferait un menuisier : les tiroirs et les petites cases gardent leur taille,
+   ce sont les grandes qui rendent la place. Avant, tout suivait en proportion, et une fleche tiree trop
+   loin donnait des tiroirs de 1 mm. Agrandir, en revanche, profite a tout le monde en proportion.
+   Toujours calcule depuis les tailles du debut du geste, pour qu'un aller-retour du doigt rende le meuble
+   tel qu'il etait. */
+function fitSizes(hs, d, floor) {
+  const sum = hs.reduce((a, h) => a + h, 0) || 1;
+  if (d >= 0) return hs.map((h) => h * (sum + d) / sum);
+  const ex = hs.map((h) => Math.max(0, h - floor)), E = ex.reduce((a, x) => a + x, 0);
+  const r = E ? Math.min(1, -d / E) : 0;
+  return hs.map((h, j) => h - ex[j] * r);
+}
+const roomOf = (hs, floor) => hs.reduce((a, h) => a + Math.max(0, h - floor), 0);
+function gripSizes(o, axis) {
+  return axis === 'w' ? realColWidths(o.m, o.L)
+    : (o.m.colonnes || []).map((c, ci) => (c && !c.vide ? realRowHeights(o.m, o.L, ci) : null));
+}
+// Jusqu'ou on peut retrecir : la colonne la plus chargee dit stop quand ses grandes cases sont a la taille utile.
+function gripFloor(axis, sz, v0) {
+  const room = axis === 'w' ? roomOf(sz, MIN_COL)
+    : Math.min(Infinity, ...sz.filter(Boolean).map((hs) => roomOf(hs, MIN_CASE)));
+  return isFinite(room) ? Math.ceil((v0 - room) / 10) * 10 : 0;
+}
+function gripFit(m, axis, sz, d) {
+  if (axis === 'w') { const nw = fitSizes(sz, d, MIN_COL); (m.colonnes || []).forEach((c, j) => { if (c && nw[j] > 0) c.largeur_mm = Math.round(nw[j]); }); return; }
+  (m.colonnes || []).forEach((c, ci) => {
+    if (!sz[ci]) return; const nh = fitSizes(sz[ci], d, MIN_CASE);
+    (c.cases || []).forEach((k, j) => { if (k && nh[j] > 0) k.hauteur_mm = Math.round(nh[j]); });
+  });
+}
 function gripPoint(o, axis) { const L = o.L; return new THREE.Vector3(axis === 'w' ? L.W + 90 : L.W / 2, axis === 'w' ? L.H / 2 : L.H + 90, L.D); }
 function placeGrips(force) {
   if (!GRIP.items.length || !E.cam) return;
@@ -3756,15 +3816,25 @@ function gripDrag(b, o, axis) {
     st = { x: e.clientX, y: e.clientY, v0: mmOf(), ux: ax / len, uy: ay / len, pxPer100: len,
       gx: gb.left + gb.width / 2 - rc.left, gy: gb.top + gb.height / 2 - rc.top }; GRIP.dragging = true;
     if (o.m.fabrication === 'caissons') { st.g = caisState(o); st.cols = JSON.parse(JSON.stringify(o.m.colonnes || [])); }
+    else { st.sz = gripSizes(o, axis); st.lo = gripFloor(axis, st.sz, st.v0); }
     gripRail(st, axis); gripRailOn(st, st.v0);
     if (E.setFast) E.setFast(true);
     b.classList.add('on');
+    /* Les deux cotes hors tout, dessinees sur le meuble : la largeur au sol devant lui, la hauteur sur son
+       flanc. Celle qu'on tire est en orange, l'autre reste la pour donner l'echelle. */
+    GRIP.live = () => {
+      const f = freshMod(o), L = f.L, D = L.D, first = f.mi === 0;
+      const hx = first ? -120 : 60, hz = first ? D : D + 60;
+      return [{ G: f.G, a: [0, 0, D + 150], b: [L.W, 0, D + 150], v: L.W, hot: axis === 'w' },
+              { G: f.G, a: [hx, 0, hz], b: [hx, L.H, hz], v: L.H, hot: axis === 'h' }];
+    };
+    gripStart();
   });
   b.addEventListener('pointermove', (e) => {
     if (!st) return;
     const d = ((e.clientX - st.x) * st.ux + (e.clientY - st.y) * st.uy) / st.pxPer100 * 100;
     const lim = axis === 'w' ? [400, 4000] : [250, 2600];
-    const want = clamp(st.v0 + d, lim[0], lim[1]);
+    const want = clamp(st.v0 + d, Math.max(lim[0], st.lo || 0), lim[1]);
     let v, note = '';
     if (st.g) {                                            // ready-made cabinets: only sizes that exist in the shop
       const g = st.g, short = sysShort(g.sys);
@@ -3782,11 +3852,15 @@ function gripDrag(b, o, axis) {
     } else {
       v = Math.round(want / 10) * 10;
       if (axis === 'w') o.m.largeur_mm = v; else o.m.hauteur_mm = v;
+      gripFit(o.m, axis, st.sz, v - st.v0);
+      if (st.lo && st.v0 + d < st.lo - 5) note = axis === 'h'
+        ? 'Butée : une colonne n’a plus de case à réduire. Pour descendre encore, retirez une case en mode Cases.'
+        : 'Butée : chaque colonne est à sa largeur mini. Pour aller plus étroit, retirez une colonne en mode Cases.';
     }
-    gripInfo(o, axis, v, note); gripDraw();
+    gripInfo(o, axis, v, note); gripDraw(); liveNumbers();
   });
   const end = () => {
-    if (!st) return; st = null; GRIP.dragging = false; b.classList.remove('on'); $('#grail').innerHTML = '';
+    if (!st) return; st = null; GRIP.dragging = false; b.classList.remove('on'); $('#grail').innerHTML = ''; gripStop();
     if (E.setFast) E.setFast(false);
     const p = currentProp(); if (p) p.edited = true;
     refreshAll(); build3D(); renderTabs(); renderWarn(p); E.dirty = true; placeGrips(true);
@@ -3814,6 +3888,21 @@ function sepDrag(b, o, g) {
     GRIP.dragging = true; b.classList.add('on');
     if (E.setFast) E.setFast(true);
     sepInfo(st);
+    /* Les deux voisines, cotees chacune sur leur bord : l'une grandit, l'autre retrecit, sous les yeux. */
+    GRIP.live = () => {
+      const f = freshMod(o), L = f.L, D = L.D + 8;
+      if (axisY) return [g.ri, g.ri + 1].map((ri) => L.cells.find((x) => x.key === `${g.ci}-${ri}-0`)).filter(Boolean).map((c) => {
+        const x = c.x + c.w - Math.min(c.w * .22, 70);
+        return { G: f.G, a: [x, c.y, D], b: [x, c.y + c.h, D], v: c.h, hot: true };
+      });
+      return [g.ci, g.ci + 1].map((ci) => {
+        const cs = L.cells.filter((x) => x.col === ci); if (!cs.length) return null;
+        const x0 = Math.min(...cs.map((x) => x.x)), x1 = Math.max(...cs.map((x) => x.x + x.w));
+        const y0 = Math.min(...cs.map((x) => x.y)), y1 = Math.max(...cs.map((x) => x.y + x.h)), y = y0 + Math.min((y1 - y0) * .16, 90);
+        return { G: f.G, a: [x0, y, D], b: [x1, y, D], v: x1 - x0, hot: true };
+      }).filter(Boolean);
+    };
+    gripStart();
   });
   b.addEventListener('pointermove', (e) => {
     if (!st) return;
@@ -3822,7 +3911,7 @@ function sepDrag(b, o, g) {
     const pitch = g.pitch || 10;
     let a = Math.round((st.sizes[i] + d) / pitch) * pitch;
     if (Math.abs(a - st.both / 2) < Math.max(14, pitch)) a = Math.round(st.both / 2 / pitch) * pitch;   // le cran de l'egalite
-    a = clamp(a, st.min, st.both - st.min);
+    const lo = Math.min(st.min, Math.floor(st.both / 2)); a = clamp(a, lo, st.both - lo);
     /* Une etagere de caisson se pose dans un trou, pas entre deux : la valeur bornee doit elle aussi
        retomber sur le pas des percages, sinon la butee laisse l'etagere dans le vide. */
     if (pitch > 10) a = clamp(Math.round(a / pitch) * pitch, Math.ceil(st.min / pitch) * pitch, Math.floor((st.both - st.min) / pitch) * pitch);
@@ -3832,10 +3921,10 @@ function sepDrag(b, o, g) {
     if (axisY) (o.m.colonnes[g.ci].cases || []).forEach((k, j) => { if (k) k.hauteur_mm = Math.round(next[j]); });
     else (o.m.colonnes || []).forEach((c, j) => { if (c) c.largeur_mm = Math.round(next[j]); });
     st.cur = [a, b2];
-    sepInfo(st); gripDraw();
+    sepInfo(st); gripDraw(); liveNumbers();
   });
   const end = () => {
-    if (!st) return; st = null; GRIP.dragging = false; b.classList.remove('on');
+    if (!st) return; st = null; GRIP.dragging = false; b.classList.remove('on'); gripStop();
     if (E.setFast) E.setFast(false);
     const p = currentProp(); if (p) p.edited = true;
     refreshAll(); build3D(); renderTabs(); renderWarn(p); E.dirty = true; buildGrips();
@@ -3850,7 +3939,9 @@ function sepDrag(b, o, g) {
   }
 }
 let gripRaf = 0;
-function gripDraw() { if (gripRaf) return; gripRaf = requestAnimationFrame(() => { gripRaf = 0; build3D(); E.dirty = true; placeGrips(true); }); }
+function gripDraw() { if (gripRaf) return; gripRaf = requestAnimationFrame(() => { gripRaf = 0; build3D(); E.dirty = true; placeGrips(true); if (GRIP.live) liveCotes(GRIP.live()); }); }
+function gripStart() { document.body.classList.add('gripping'); if (GRIP.live) liveCotes(GRIP.live()); }
+function gripStop() { GRIP.live = null; liveCotes(null); document.body.classList.remove('gripping'); clearTimeout(liveQ); liveQ = 0; liveT = 0; }
 function gripInfo(o, axis, v, note) {
   const z = o.z || DEFZ, max = axis === 'w' ? pos(z.A) : pos(z.B), el = $('#gripInfo');
   const over = max ? Math.round(v - max) : 0, fm = (x) => Math.round(x).toLocaleString('fr-FR');
@@ -4280,7 +4371,7 @@ renderZones();
 show(-1);
 /* The build the phone is actually running, printed on the home screen. Three rounds were spent wondering
    whether a change had arrived at all; now the answer is on screen. */
-const BUILD = 'coteo-v20';
+const BUILD = 'coteo-v21';
 (() => { const t = $('#buildTag'); if (t) t.textContent = BUILD; })();
 // the first screen is ready: let the launch mark fade out rather than cut
 requestAnimationFrame(() => requestAnimationFrame(() => {

@@ -223,3 +223,88 @@ body.cfg:not(.longpane) .navbar{top:calc(env(safe-area-inset-top,0px) + var(--st
    dessous. Sans ça, le bouton qu'on vient de faire apparaître se retrouve caché derrière le verre. */
 html:has(body.cfg:not(.longpane)){scroll-padding-top:calc(env(safe-area-inset-top,0px) + var(--stageH,340px) + 84px);scroll-padding-bottom:130px}
 html:has(body:not(.cfg)){scroll-padding-bottom:130px}
+
+/* =====================================================================================================
+   LES BOUTONS, EN VERRE LIQUIDE
+   Jusqu'ici, le verre habillait les surfaces et les boutons restaient des aplats posés dessus : un bloc
+   pétrole, des tuiles grises. Un bouton en verre, c'est trois choses à la fois : une lumière qui tombe du
+   haut et fait une goutte claire sur l'arête, une lueur qui remonte par le bas — la lumière qui traverse
+   la lentille et ressort de l'autre côté — et une tranche visible tout autour. Le pétrole et l'orange de
+   la marque restent la couleur ; le verre, c'est la façon dont la lumière les traverse.
+   ===================================================================================================== */
+:root{
+  --lq-spec:radial-gradient(120% 78% at 50% -18%,rgba(255,255,255,.88) 0%,rgba(255,255,255,.18) 46%,rgba(255,255,255,0) 60%);
+  --lq-clear:linear-gradient(180deg,rgba(255,255,255,.66) 0%,rgba(255,255,255,.32) 100%);
+  --lq-rim:inset 0 1px 0 rgba(255,255,255,.98), inset 0 -1px 1.5px rgba(255,255,255,.45), inset 0 -10px 18px rgba(126,178,174,.10);
+  --lq-cast:0 8px 20px rgba(17,54,62,.10), 0 1.5px 4px rgba(17,54,62,.08);
+  --lq-ink:
+    radial-gradient(118% 78% at 50% -22%,rgba(255,255,255,.36) 0%,rgba(255,255,255,0) 52%),
+    radial-gradient(88% 62% at 50% 128%,rgba(126,214,206,.42) 0%,rgba(126,214,206,0) 62%),
+    linear-gradient(180deg,rgba(40,102,112,.93) 0%,rgba(17,54,62,.95) 60%,rgba(10,34,40,.97) 100%);
+  --lq-ink-rim:inset 0 1.5px 0 rgba(255,255,255,.44), inset 0 -1.5px 0 rgba(126,214,206,.22), inset 0 0 0 1px rgba(255,255,255,.08);
+  --lq-orange:
+    radial-gradient(118% 78% at 50% -22%,rgba(255,255,255,.42) 0%,rgba(255,255,255,0) 52%),
+    radial-gradient(88% 62% at 50% 128%,rgba(255,196,150,.55) 0%,rgba(255,196,150,0) 62%),
+    linear-gradient(180deg,#FF7436 0%,#FA4800 58%,#D63C00 100%);
+  --lq-soft-ring:0 0 0 1.5px rgba(250,72,0,.62);
+}
+
+/* -------- le bouton principal : une lentille pétrole */
+.btn.primary{background:var(--lq-ink);border:1px solid rgba(255,255,255,.20);
+  box-shadow:var(--lq-ink-rim),inset 1px 1px 0 rgba(255,255,255,.16),inset -1px -1px 0 rgba(126,214,206,.26),
+    0 12px 28px rgba(17,54,62,.30),0 2px 6px rgba(17,54,62,.18);
+  -webkit-backdrop-filter:blur(10px) saturate(1.6);backdrop-filter:blur(10px) saturate(1.6)}
+/* la goutte de lumière posée sur le haut de la lentille, comme sur une bille de verre */
+.btn.primary::before{content:"";position:absolute;left:1px;right:1px;top:1px;height:56%;border-radius:inherit;pointer-events:none;
+  background:radial-gradient(64% 115% at 50% 0%,rgba(255,255,255,.30) 0%,rgba(255,255,255,.09) 55%,rgba(255,255,255,0) 100%)}
+.btn.primary:hover{background:var(--lq-ink);filter:brightness(1.06)}
+.btn.primary:active{filter:brightness(1.12);box-shadow:var(--lq-ink-rim),0 6px 16px rgba(17,54,62,.28)}
+.btn.primary[disabled]{filter:saturate(.4)}
+
+/* -------- les boutons secondaires : du verre clair, qui laisse passer la barre derrière */
+.btn.ghost,.cbtn,.ctiles button,.ctypes button,.celldock .ctypes button,.cseg{
+  background:var(--lq-spec),var(--lq-clear);border:1px solid rgba(255,255,255,.78);
+  box-shadow:var(--lq-rim),var(--lq-cast);color:var(--ink)}
+.btn.ghost{-webkit-backdrop-filter:blur(16px) saturate(2);backdrop-filter:blur(16px) saturate(2)}
+.ctiles button,.ctypes button,.celldock .ctypes button{border-radius:16px;color:var(--soft-fg)}
+.ctiles button svg,.ctypes button svg{color:#2C6466;opacity:1}
+.cbtn,.celldock .cbtn{border-radius:14px}
+.celldock .chrow .cbtn{border-radius:999px;color:var(--ink)}
+.btn.ghost:active,.cbtn:active,.ctiles button:active,.ctypes button:active,.cseg:active{
+  box-shadow:var(--lq-rim),0 3px 10px rgba(17,54,62,.10)}
+.ctiles button.no,.ctypes button.no,.cbtn.no,.cseg.no{box-shadow:var(--lq-rim);background:rgba(255,255,255,.26)}
+
+/* -------- ce qui est choisi, dans la feuille : la même lentille pétrole, et un fil de lumière orange */
+.ctiles button[aria-pressed="true"],.ctypes button[aria-pressed="true"],.celldock .ctypes button[aria-pressed="true"],
+.celldock .cbtn[aria-pressed="true"],.cseg.on,.cseg[aria-pressed="true"]{
+  background:var(--lq-ink);color:#fff;border-color:rgba(255,255,255,.22);
+  box-shadow:var(--lq-ink-rim),var(--lq-soft-ring),0 10px 24px rgba(17,54,62,.26)}
+.ctiles button[aria-pressed="true"] svg,.ctypes button[aria-pressed="true"] svg,.celldock .cbtn[aria-pressed="true"] svg{color:#FF9A66}
+
+/* -------- les commutateurs : un rail creusé dans le verre, et une goutte qui glisse dedans */
+.seg:not(.glass),.useg,.ctabs{background:linear-gradient(180deg,rgba(17,54,62,.07),rgba(255,255,255,.34));
+  border:1px solid rgba(255,255,255,.66);box-shadow:inset 0 1.5px 3px rgba(17,54,62,.10),inset 0 -1px 0 rgba(255,255,255,.7)}
+.ctabs{border-radius:16px}
+.ctabs button{border-radius:12px;transition:background .25s,box-shadow .25s,color .2s}
+.ctabs button[aria-selected="true"]{background:var(--lq-spec),rgba(255,255,255,.86);color:var(--ink);
+  box-shadow:inset 0 1px 0 #fff,0 4px 12px rgba(17,54,62,.14),0 0 0 .5px rgba(17,54,62,.06)}
+.seg:not(.glass) button[aria-pressed="true"],.useg button[aria-pressed="true"]{background:var(--lq-ink);color:#fff;
+  box-shadow:var(--lq-ink-rim),0 4px 12px rgba(17,54,62,.24)}
+
+/* -------- les actions qui comptent double : l'orange, en verre lui aussi */
+.photobtn{background:var(--lq-orange)!important;color:#fff!important;border:1px solid rgba(255,255,255,.3);
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.5),inset 0 -1.5px 0 rgba(255,210,180,.35),0 10px 26px rgba(250,72,0,.38)}
+#cartBtn{background:var(--lq-orange);border-color:rgba(255,255,255,.3);
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.5),inset 0 -1.5px 0 rgba(255,210,180,.35),0 12px 30px rgba(250,72,0,.36)}
+.btn.mic.on{background:radial-gradient(118% 78% at 50% -22%,rgba(255,255,255,.35),rgba(255,255,255,0) 52%),var(--bad)}
+
+/* -------- sur la 3D : les petits boutons ronds prennent la même goutte de lumière */
+.ibtn.glass,.top .ibtn,.hbtns .ibtn{background-image:var(--lq-spec),linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,.22));
+  box-shadow:var(--lq-rim),0 8px 20px rgba(17,54,62,.14)}
+.ibtn.glass[aria-pressed="true"]{background:var(--lq-ink);box-shadow:var(--lq-ink-rim),var(--lq-soft-ring),0 8px 20px rgba(17,54,62,.24)}
+
+/* Sans le verre (réglage « réduire la transparence »), les boutons redeviennent francs et lisibles. */
+@media (prefers-reduced-transparency:reduce){
+  .btn.ghost,.cbtn,.ctiles button,.ctypes button,.cseg,.ibtn.glass{background:#fff}
+  .btn.primary{background:#11363E}
+}
