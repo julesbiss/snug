@@ -1078,6 +1078,7 @@ function show(step) {
   showNow(step);
 }
 function showNow(step) {
+  const before = S.shown; S.shown = step;
   S.step = step; if (step >= 0) S.lastStep = step;
   document.querySelectorAll('[data-step]').forEach((s) => { s.hidden = +s.dataset.step !== step; });
   // app chrome: at home the logo and the tab bar; inside a project a back arrow, the title of the screen, and the action bar
@@ -1095,7 +1096,8 @@ function showNow(step) {
     setDrawing(false); renderZones(); requestAnimationFrame(drawCotes); }
   if (step === 2) renderItems();
   document.body.classList.toggle('cfg', step === 4); if (step !== 4) document.body.classList.remove('celledit', 'longpane');
-  if (step === 4 && currentProp()) renderResult(); else stopLoop();
+  // on arrive sur les propositions (« Reprendre », un projet rouvert) : le meuble se monte aussi
+  if (step === 4 && currentProp()) { if (before !== 4 && !E.revealNext) E.revealNext = .85; renderResult(); } else stopLoop();
   if (step !== 4) { S.selCell = null; $('#cellSheet').hidden = true; }
   updateBar();
   window.scrollTo({ top: 0 });
@@ -1120,8 +1122,8 @@ $('#nextBtn').onclick = () => {
       const p = S.result[1] || S.result.find(Boolean), hold = p && !REDUCED() ? blueprint(p) : 0;
       // le plan se trace en entier, meme si le calcul a ete long : il reste a l'ecran au moins le temps du trace
       const wait = Math.max(hold, 1150 + hold - (Date.now() - t0));
-      E.revealAt = performance.now() + wait + 160;          // le meuble attend en l'air que le plan s'efface
-      if (E.rv) E.rv.t0 = E.revealAt;
+      E.revealAt = performance.now() + wait + 520;          // le meuble attend en l'air que le plan s'efface et que la scene soit nette
+      if (E.rv) { E.rv.t0 = E.revealAt; E.revealAt = 0; }
       if (p && !REDUCED()) { cancelAnimationFrame(priceAnim); priceAnim = 0; S.shownPrice = 0; S.priceTarget = null; S.priceAt = E.revealAt + 250; priceTo(linesFor(S.active).reduce((a, l) => a + priceOf(l), 0)); }
       setTimeout(() => { const pp = $('#pPrice'); if (pp && pp.offsetParent) { const r = pp.getBoundingClientRect(); burst(r.left + r.width * .3, r.top + r.height / 2); } }, wait + 1500);
       setTimeout(() => {
@@ -1156,32 +1158,47 @@ $('#homeResume').onclick = () => show(S.lastStep === 4 && !currentProp() ? 3 : (
 /* L'accueil montre ce que fait l'appli au lieu de le dire : un meuble apres l'autre, et sur chacun ses
    cotes qui se tracent — la photo, les cotes, le meuble. Une image s'efface dans la suivante, avec un
    lent travelling, comme une vitrine. */
+/* Les cotes suivent le meuble tel que la photo le montre : en perspective, la largeur court le long de
+   l'arete du bas, la hauteur le long de l'arete de gauche — reperees a la main sur chaque image (repere
+   640 × 400). Avant, elles etaient posees a plat autour du meuble et tombaient a cote. */
 const HERO = [
-  ['biblio', 'Bibliothèque', [.281, .734, .065, .865], 1600, 2100],
-  ['tv', 'Meuble TV', [.169, .869, .12, .89], 2000, 600],
-  ['dressing', 'Dressing', [.247, .747, .07, .91], 1800, 2400],
-  ['bureau', 'Bureau', [.097, .906, .165, .93], 1800, 750],
-  ['autre', 'Rangement', [.122, .859, .045, .93], 1400, 1000],
+  ['biblio', 'Bibliothèque', { w: [[195, 331], [446, 369]], wo: [0, 18], h: [[167, 23], [193, 333]], ho: [-22, 0], chip: 'br' }, 1600, 2100],
+  ['tv', 'Meuble TV', { w: [[94, 298], [546, 372]], wo: [0, 22], h: [[82, 217], [104, 316]], ho: [-22, 0] }, 2000, 600],
+  ['dressing', 'Dressing', { w: [[166, 333], [462, 382]], wo: [0, 15], h: [[145, 31], [166, 333]], ho: [-22, 0], chip: 'br' }, 1800, 2000],
+  ['bureau', 'Bureau', { w: [[66, 298], [550, 384]], wo: [0, 13], h: [[36, 99], [66, 298]], ho: [-18, 0] }, 1600, 750],
+  ['autre', 'Rangement', { w: [[61, 36], [568, 33]], wo: [0, -15], h: [[61, 37], [118, 345]], ho: [-26, 0], chip: 'low' }, 1200, 900],
 ];
 let heroT = 0, heroK = 0;
-function heroCotes(k) {
-  const [, nom, [x0, x1, y0, y1], w, hgt] = HERO[k], X = (v) => (v * 640).toFixed(1), Y = (v) => (v * 400).toFixed(1);
-  const yb = Math.min(.975, y1 + .04), xl = Math.max(.025, x0 - .045);
-  const L = (a, b, c, d, cls, delay) => `<line x1="${X(a)}" y1="${Y(b)}" x2="${X(c)}" y2="${Y(d)}" class="${cls}" style="animation-delay:${delay}ms"/>`;
-  $('#heroCotes').innerHTML = [
-    L(x0, yb, x1, yb, 'hc', 150), L(x0, yb - .03, x0, yb + .03, 'hc t', 100), L(x1, yb - .03, x1, yb + .03, 'hc t', 700),
-    L(xl, y0, xl, y1, 'hc', 650), L(xl - .02, y0, xl + .02, y0, 'hc t', 1150), L(xl - .02, y1, xl + .02, y1, 'hc t', 600),
-    `<text x="${X((x0 + x1) / 2)}" y="${Y(yb - .028)}" class="hct" style="animation-delay:900ms">${escH(dim(w))}</text>`,
-    `<text x="${X(xl - .03)}" y="${Y((y0 + y1) / 2)}" class="hct v" transform="rotate(-90 ${X(xl - .03)} ${Y((y0 + y1) / 2)})" style="animation-delay:1350ms">${escH(dim(hgt))}</text>`,
+// une cote d'architecte : lignes d'attache depuis le meuble, la ligne de cote, deux traits obliques aux
+// bouts, et la valeur dans une pastille au milieu
+function heroCote([a, b], [ox, oy], value, d0) {
+  const f = (v) => v.toFixed(1), L = Math.hypot(ox, oy) || 1, ux = ox / L, uy = oy / L;
+  const p1 = [a[0] + ox, a[1] + oy], p2 = [b[0] + ox, b[1] + oy];
+  const ln = (x1, y1, x2, y2, cls, d) => `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" class="${cls}" style="animation-delay:${d}ms"/>`;
+  const txt = dim(value), tw = txt.length * 8.4 + 18, mx = (p1[0] + p2[0]) / 2, my = (p1[1] + p2[1]) / 2;
+  return [
+    ln(a[0] + ux * 4, a[1] + uy * 4, p1[0] + ux * 6, p1[1] + uy * 6, 'hx', d0), ln(b[0] + ux * 4, b[1] + uy * 4, p2[0] + ux * 6, p2[1] + uy * 6, 'hx', d0),
+    ln(...p1, ...p2, 'hc', d0 + 120),
+    ln(p1[0] - 5, p1[1] + 5, p1[0] + 5, p1[1] - 5, 'ht', d0 + 120), ln(p2[0] - 5, p2[1] + 5, p2[0] + 5, p2[1] - 5, 'ht', d0 + 620),
+    // deux groupes : la position en attribut, l'apparition en CSS — une animation CSS ecraserait la translation
+    `<g transform="translate(${f(mx)} ${f(my)})"><g class="hp" style="animation-delay:${d0 + 640}ms"><rect x="${f(-tw / 2)}" y="-12" width="${f(tw)}" height="24" rx="12"/><text y="5">${escH(txt)}</text></g></g>`,
   ].join('');
-  const chip = $('#heroChip'); chip.textContent = nom; chip.classList.remove('in'); void chip.offsetWidth; chip.classList.add('in');
+}
+function heroCotes(k) {
+  const [, nom, g, w, h] = HERO[k];
+  const svg = $('#heroCotes'); svg.innerHTML = heroCote(g.w, g.wo, w, 150) + heroCote(g.h, g.ho, h, 750);
+  // le meme lent travelling que la photo, pour que les cotes restent collees au meuble pendant le zoom
+  svg.classList.remove('on'); void svg.getBoundingClientRect(); svg.classList.add('on');
+  const chip = $('#heroChip'); chip.textContent = nom; chip.dataset.pos = g.chip || ''; chip.classList.remove('in'); void chip.offsetWidth; chip.classList.add('in');
 }
 function heroCycle(start) {
   clearInterval(heroT);
   if (!$('#heroViz')) return;
-  heroK = 0; heroCotes(0);
-  if (REDUCED() || !start) return;
   const imgs = [...document.querySelectorAll('#heroViz .heroshot')];
+  heroK = 0; const first = imgs.find((i) => i.classList.contains('on'));
+  if (first) { const src = `previews/${HERO[0][0]}.jpg`; if (!first.src.endsWith(src)) first.src = src; first.classList.remove('on'); void first.offsetWidth; first.classList.add('on'); }
+  heroCotes(0);
+  if (REDUCED() || !start) return;
   heroT = setInterval(() => {
     if (S.step !== -1 || document.hidden) return;        // ailleurs, la vitrine se repose
     heroK = (heroK + 1) % HERO.length;
@@ -1542,6 +1559,8 @@ function productShot() {
 }
 const PROJ_EN = { tv: 'a low TV cabinet', dressing: 'a wardrobe', biblio: 'a bookcase', escalier: 'an under-stairs storage unit', bureau: 'a desk with drawers', autre: 'a storage unit' };
 $('#realClose').onclick = () => { $('#realWait').hidden = true; };
+// revoir le montage : pour le plaisir, ou pour le montrer a quelqu'un
+$('#replayBtn').onclick = () => { if (S.view !== '3d' || !E.inited || !currentProp()) return; tap(10); E.sweep = null; E.revealNext = 1; build3D(); E.dirty = true; };
 $('#manBtn').onclick = () => { S.manikin = !S.manikin; try { localStorage.setItem('snug.manikin', S.manikin ? '1' : ''); } catch {} updateManBtn(); if (S.view === '3d' && E.inited) { build3D(); if (!E.userView) frame(); E.dirty = true; } else refreshView(); };
 function updateManBtn() { const b = $('#manBtn'); b.setAttribute('aria-pressed', String(!!S.manikin)); b.hidden = S.view !== '3d'; }
 try { S.manikin = !!localStorage.getItem('snug.manikin'); } catch {}
@@ -3657,16 +3676,19 @@ const easeOutBack = (t) => { const c1 = 1.15, c3 = c1 + 1; return 1 + c3 * Math.
 function startReveal(k) {
   const items = [], rnd = rng(11);
   E.mods.forEach((md) => {
-    const H = Math.max(300, md.L.H), drop = (260 + H * .42) * k;
+    const H = Math.max(300, md.L.H), drop = (380 + H * .6) * k;
     md.G.children.forEach((o) => {
       if (o.userData && o.userData.own) return;                     // l'ombre de contact reste posee au sol
       const y0 = o.position.y, rel = clamp(y0 / H, 0, 1.4);
-      items.push({ o, y0, drop, delay: (rel * 560 + rnd() * 120) * k + md.mi * 110, dur: 480 + 320 * k });
+      items.push({ o, y0, drop, delay: (rel * 760 + rnd() * 160) * k + md.mi * 130, dur: 560 + 420 * k });
       o.position.y = y0 + drop;
     });
   });
   if (!items.length) return;
-  E.rv = { k, t0: E.revealAt || performance.now(), items }; E.revealAt = 0;
+  // un depart differe (sous l'ecran d'attente, ou un montage repris en cours) ; jamais une date passee :
+  // un rendez-vous perime faisait finir le montage avant meme la premiere image
+  const now = performance.now(), keep = E.revealAt && E.revealAt > now - 4000 ? E.revealAt : now;
+  E.rv = { k, t0: keep, items }; E.revealAt = 0;
   document.body.classList.add('revealing');
 }
 function stepReveal() {
@@ -4721,7 +4743,7 @@ renderZones();
 show(-1);
 /* The build the phone is actually running, printed on the home screen. Three rounds were spent wondering
    whether a change had arrived at all; now the answer is on screen. */
-const BUILD = 'coteo-v23';
+const BUILD = 'coteo-v24';
 (() => { const t = $('#buildTag'); if (t) t.textContent = BUILD; })();
 // the first screen is ready: let the launch mark fade out rather than cut
 requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -4730,7 +4752,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
 if (new URLSearchParams(location.search).has('debug')) window.COTEO_DEBUG = { E, S, PH, T, setPhoto, zonePose, ACC, renderResult, generate, drawPhotoView, cellOp, renderCell, linesFor, caisFit, caisSys, caissonLines, frontsOf, layoutModule, noticeFor, zonePt, zonesAroundObstacles, makePdf, cutPlans, renderNotice, renderCut, setUnit,
   // pour la campagne de tests aleatoires
   initCustom, elevationSVG, innerPieces, cellRules, cellCtx, FIN, HANDLES, HFIN, FEET, SHEETS, nestPieces, applyObstacleResults, refreshAll, renderList,
-  realRowHeights, realColWidths, gripFit, gripFloor, gripCeil, gripLims, gripSizes, fitSizes, sepTarget, rowLims, colLims, caseLim, renderWarn, overflowNotes, MIN_CASE, MIN_COL, PANEL_MAX, SHAPES, applyShape, zonesFromShape, rectZone, OBS, curItems, currentProp, renderDims, caisState, caisFit, unmark, dim };
+  realRowHeights, realColWidths, gripFit, gripFloor, gripCeil, gripLims, gripSizes, fitSizes, sepTarget, rowLims, colLims, caseLim, renderWarn, overflowNotes, MIN_CASE, MIN_COL, PANEL_MAX, heroCotes, SHAPES, applyShape, zonesFromShape, rectZone, OBS, curItems, currentProp, renderDims, caisState, caisFit, unmark, dim };
 /* Developer hook used to render the preview pictures of the project cards: ?shot=tv */
 (function () {
   const id = new URLSearchParams(location.search).get('shot'); if (!id) return;
