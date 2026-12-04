@@ -5,6 +5,10 @@ const num = (...v) => { for (const x of v) { if (x === null || x === undefined |
 const pos = (...v) => { for (const x of v) { const n = +x; if (Number.isFinite(n) && n > 0) return n; } return 0; };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const R0 = (v) => Math.round(v);
+/* Les tailles reecrites dans le plan gardent le dixieme de millimetre : arrondies au millimetre, six cases
+   d'une colonne perdaient jusqu'a 3 mm que la mise en page redistribuait, et un tiroir de 450 mm
+   ressortait a 451 — refuse par sa propre regle. */
+const R1 = (v) => Math.round(v * 10) / 10;
 
 /* ================= catalogues ================= */
 const FIN = [
@@ -1772,8 +1776,8 @@ function sheetGrab(g) {
 }
 /* The plan stores heights and widths as proportions. Before changing one by a number of millimetres, the column
    (or the row of columns) is rewritten with its real sizes, so the step the user asks for is the step they get. */
-function realHeights(X) { X.col.cases.forEach((k, i) => { const c = X.L.cells.find((x) => x.key === `${S.selCell.ci}-${i}-0`); if (c) k.hauteur_mm = R0(c.h); }); }
-function realWidths(X, L) { X.m.colonnes.forEach((c, i) => { const cells = L.cells.filter((x) => x.col === i && x.key.endsWith('-0')); const w = cells.length ? Math.max(...L.cells.filter((x) => x.col === i).map((x) => x.x + x.w)) - Math.min(...L.cells.filter((x) => x.col === i).map((x) => x.x)) : 0; if (w) c.largeur_mm = R0(w); }); }
+function realHeights(X) { X.col.cases.forEach((k, i) => { const c = X.L.cells.find((x) => x.key === `${S.selCell.ci}-${i}-0`); if (c) k.hauteur_mm = R1(c.h); }); }
+function realWidths(X, L) { X.m.colonnes.forEach((c, i) => { const cells = L.cells.filter((x) => x.col === i && x.key.endsWith('-0')); const w = cells.length ? Math.max(...L.cells.filter((x) => x.col === i).map((x) => x.x + x.w)) - Math.min(...L.cells.filter((x) => x.col === i).map((x) => x.x)) : 0; if (w) c.largeur_mm = R1(w); }); }
 function cellOp(op) {
   const X = cellCtx(S.selCell); if (!X) return; const { col, k, o, parts, np, L, c } = X, rules = cellRules(L, c), ref = S.selCell, cs = col.cases, T = 18;
   const say = (m) => { S.cellMsg = m; renderCell(); };
@@ -3902,10 +3906,10 @@ function gripCeil(axis, sz, lims, v0) {
   return isFinite(room) ? Math.floor((v0 + room) / 10) * 10 : Infinity;
 }
 function gripFit(m, axis, sz, lims, d) {
-  if (axis === 'w') { const nw = fitSizes(sz, d, lims); (m.colonnes || []).forEach((c, j) => { if (c && nw[j] > 0) c.largeur_mm = Math.round(nw[j]); }); return; }
+  if (axis === 'w') { const nw = fitSizes(sz, d, lims); (m.colonnes || []).forEach((c, j) => { if (c && nw[j] > 0) c.largeur_mm = R1(nw[j]); }); return; }
   (m.colonnes || []).forEach((c, ci) => {
     if (!sz[ci]) return; const nh = fitSizes(sz[ci], d, lims[ci]);
-    (c.cases || []).forEach((k, j) => { if (k && nh[j] > 0) k.hauteur_mm = Math.round(nh[j]); });
+    (c.cases || []).forEach((k, j) => { if (k && nh[j] > 0) k.hauteur_mm = R1(nh[j]); });
   });
 }
 /* Le deplacement d'une separation, sans l'ecran : deux voisines, une somme qui ne bouge pas, et chacune
@@ -4070,8 +4074,8 @@ function sepDrag(b, o, g) {
     st.stop = r.stop;
     if (st.lit !== a) { tap(a === Math.round(st.both / 2) ? 14 : 7); st.lit = a; }
     const next = st.sizes.slice(); next[i] = a; next[i + 1] = b2;
-    if (axisY) (o.m.colonnes[g.ci].cases || []).forEach((k, j) => { if (k) k.hauteur_mm = Math.round(next[j]); });
-    else (o.m.colonnes || []).forEach((c, j) => { if (c) c.largeur_mm = Math.round(next[j]); });
+    if (axisY) (o.m.colonnes[g.ci].cases || []).forEach((k, j) => { if (k) k.hauteur_mm = R1(next[j]); });
+    else (o.m.colonnes || []).forEach((c, j) => { if (c) c.largeur_mm = R1(next[j]); });
     st.cur = [a, b2];
     sepInfo(st); gripDraw(); liveNumbers();
   });
