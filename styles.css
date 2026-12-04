@@ -992,3 +992,5 @@ body.gripping .stagewrap .overlay{opacity:0;pointer-events:none}
 .gripinfo{top:14px}
 body.gripping #pDims b{color:var(--accent)}
 body.gripping .grip:not(.on){opacity:.16;transition:opacity .2s}
+/* Le meuble agrandi au-dela de sa zone : la remarque reste, en tete, tant que c'est vrai. */
+.warnbox .overwarn{font-weight:650;color:var(--bad, #B3261E)}

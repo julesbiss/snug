@@ -11,6 +11,17 @@ const T = 18; // panel thickness
 const num = (v, d = 0) => { const n = +v; return Number.isFinite(n) ? n : d; };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const R5 = (v) => Math.round(v / 5) * 5;
+// Arrondir au demi-centimetre inferieur : quand c'est la zone qui borne, un meuble de 2 mm trop haut ne
+// passe pas sous la marche — arrondir au plus proche, c'etait parfois arrondir au-dessus.
+const F5 = (v) => Math.floor(v / 5 + 1e-9) * 5;
+/* La plus petite zone ou un meuble a un sens : en dessous, on ne dessine pas une boite ecrasee, on dit
+   pourquoi. 30 cm de large pour une colonne, 20 cm de haut pour une case et son plateau, 12 cm de fond. */
+const ZMIN = { A: 300, B: 200, C: 120 };
+/* Les panneaux se vendent en 2,50 m : un meuble en panneaux plus large se construit en plusieurs modules
+   cote a cote, comme le ferait un menuisier, plutot qu'avec un fond et un dos qu'aucun panneau ne contient. */
+const MOD_MAX = 2480;
+// La plus petite case utile pour chaque facade — les memes seuils que ceux que l'appli impose a la main.
+const CASE_MIN = { ouvert: 60, tiroir: 80, caisse: 140, porte: 150, abattant: 180, coulissant: 300, rainure: 150 };
 
 /* ---------- what can be stored, per project ----------
    h, w, d : clear height, minimum width and depth needed (mm)
@@ -220,7 +231,7 @@ function pickSystem(ctx, spec, vi, nWant) {
     for (const h of heights) {
       let legs, topT;
       if (spec.desk) {
-        topT = topFor(vi, false, true); legs = PP.bureau.deskH - h - topT;
+        topT = topFor(vi, false, true); legs = Math.min(PP.bureau.deskH, spec.Hmax) - h - topT;
         if (legs > 0 && legs < 40) legs = 0; // a desk a few mm lower is better than tiny feet
         if (legs < 0 || legs > 160 || (legs > 0 && !s.legs)) continue;
       } else {
@@ -254,23 +265,34 @@ function pickSystem(ctx, spec, vi, nWant) {
 function specsFor(ctx) {
   const out = [];
   let deskDone = false;
+  const zn = []; out.notes = zn;
   const order = ctx.zones.map((z, i) => i);
   if (ctx.project === 'bureau') order.sort((a, b) => num(ctx.zones[b].A) - num(ctx.zones[a].A));
   const desk = new Set();
   if (ctx.project === 'bureau') for (const i of order) { const z = ctx.zones[i]; if (!deskDone && num(z.B) >= 700 && !(num(z.D) > 0) && num(z.A) >= 800) { desk.add(i); deskDone = true; } }
   ctx.zones.forEach((z, zi) => {
     const A = num(z.A), B = num(z.B), C = num(z.C), raised = num(z.D) > 0;
-    const base = { zone: zi + 1, Wmax: Math.max(300, A - 10), Hmax: B, Cmax: C, raised, desk: desk.has(zi) };
+    if (!(A > 0 && B > 0 && C > 0)) return;                     // zone pas encore mesuree : rien a y mettre
+    if (A < ZMIN.A || B < ZMIN.B || C < ZMIN.C) {
+      zn.push(`Zone ${zi + 1} trop petite pour un meuble (${MM(A)} × ${MM(B)} × ${MM(C)}) : il faut au moins ${MM(ZMIN.A)} de large, ${MM(ZMIN.B)} de haut et ${MM(ZMIN.C)} de profondeur. Vérifiez ses cotes.`);
+      return;
+    }
+    const base = { zone: zi + 1, Wmax: A - 10, Hmax: B, Cmax: C, raised, desk: desk.has(zi) };
     const pente = ctx.items.pente;
-    if (ctx.project === 'escalier' && pente && pente !== 'aucune' && !raised && A >= 900) {
-      // le nombre de marches vient de la forme choisie ; a defaut, de la largeur
-      const mk = num(ctx.items.marches), k = mk ? clamp(Math.round(mk), 2, 6) : clamp(Math.round(A / 750), 2, 4);
+    // le nombre de marches vient de la forme choisie ; a defaut, de la largeur — mais jamais une tranche
+    // de moins de 30 cm : six marches sur 90 cm, c'etait six placards de 14 cm de large
+    const mk = num(ctx.items.marches);
+    const k = Math.min(Math.max(mk ? clamp(Math.round(mk), 2, 6) : clamp(Math.round(A / 750), 2, 4), Math.ceil((A - 10) / MOD_MAX)), Math.floor((A - 10) / ZMIN.A));
+    if (ctx.project === 'escalier' && pente && pente !== 'aucune' && !raised && A >= 900 && k >= 2) {
       const hLow = clamp(num(ctx.items.h_bas, 900), 300, B), w = (A - 10) / k;
       for (let j = 0; j < k; j++) {
         const lowEdge = pente === 'gauche' ? j * w : (k - j - 1) * w; // the lower edge of this slice, measured from the low side
         const hAt = hLow + (B - hLow) * (lowEdge / (A - 10));
-        out.push({ ...base, Wmax: R5(w - 10), Hmax: Math.max(300, R5(hAt - 20)), decalage: R5(j * w + 5), slice: j });
+        out.push({ ...base, Wmax: F5(w - 10), Hmax: Math.min(B, Math.max(300, F5(hAt - 20))), decalage: R5(j * w + 5), slice: j });
       }
+    } else if (A - 10 > MOD_MAX) {
+      const n = Math.ceil((A - 10) / MOD_MAX), w = F5((A - 10) / n);
+      for (let j = 0; j < n; j++) out.push({ ...base, Wmax: w, decalage: j * w, desk: base.desk && j === 0 });
     } else out.push(base);
   });
   return out;
@@ -340,18 +362,23 @@ function proDressing(ctx, vi, mods) {
     cols.forEach((c, i) => {
       const Hin = c.Hin, role = Hin < ROD_MIN_H ? 'lin' : roles[i];
       const top = Hin >= 2000 ? R5(clamp(Hin * .17, 320, 460)) : 0;   // le surmeuble
-      const main = R5(Hin - (top ? top + T : 0));
+      const main = F5(Hin - (top ? top + T : 0));
       const cases = [];
       if (role === 'long' || role === 'short') {
         // sous des chemises de 100 cm, il reste la place de tiroirs ; sous des robes, non
-        const nD = role === 'long' ? 0 : clamp(Math.floor((main - 1050) / 240), 0, vi === 0 ? 2 : 3);
+        const nD = role === 'long' || num(m.profondeur_mm) < 320 ? 0 : clamp(Math.floor((main - 1050) / 240), 0, vi === 0 ? 2 : 3);
         const k = { hauteur_mm: main, type: front, contenu: role === 'long' ? 'penderie longue' : (nD ? 'penderie + tiroirs' : 'penderie'), tringle: true, _filler: 0 };
         if (nD) k.inner = { drawers: nD, shelves: 0 };
         cases.push(k);
       } else {
-        const nD = vi === 0 ? 2 : 3;
-        const nS = clamp(Math.round((main - nD * 250) / 330) + Math.round(extraShelves / lingeres / 3), 2, 5);
-        cases.push({ hauteur_mm: main, type: front, contenu: 'lingère', inner: { drawers: nD, shelves: nS }, _filler: 0 });
+        /* les tiroirs caches et les etageres suivent la hauteur de la case : une lingere de 17 cm ne cache
+           pas trois tiroirs. Il faut 32 cm et 32 cm de fond pour un tiroir cache, 42 cm pour une etagere. */
+        const nD = main >= 320 && num(m.profondeur_mm) >= 320 ? Math.min(vi === 0 ? 2 : 3, Math.floor((main - 80) / 240)) : 0;
+        const rest = main - nD * 240;
+        const nS = main >= 420 ? Math.min(clamp(Math.round(rest / 330) + Math.round(extraShelves / lingeres / 3), 1, 5), Math.max(0, Math.floor(rest / 200) - 1)) : 0;
+        const k = { hauteur_mm: main, type: front, contenu: 'lingère', _filler: 0 };
+        if (nD || nS) k.inner = { drawers: nD, shelves: nS };
+        cases.push(k);
       }
       if (top) cases.push({ hauteur_mm: top, type: 'porte', contenu: 'surmeuble', _filler: 0 });
       c.cases = cases;
@@ -360,6 +387,36 @@ function proDressing(ctx, vi, mods) {
       drawers: cols.reduce((a, c) => a + num(c.cases[0].inner && c.cases[0].inner.drawers), 0),
       shelves: cols.reduce((a, c) => a + num(c.cases[0].inner && c.cases[0].inner.shelves), 0),
       tops: cols.filter((c) => c.cases.length > 1).length };
+  });
+}
+/* Derniere passe sur chaque case : le moteur ne propose rien que l'appli refuserait si on le demandait a
+   la main. Un tiroir de 60 cm de haut devient une porte, une caisse dans un meuble de 23 cm de fond devient
+   un tiroir, un tiroir de 1,20 m de large devient deux tiroirs cote a cote. */
+function sanitize(m) {
+  const D = num(m.profondeur_mm);
+  m.colonnes.forEach((c) => {
+    if (c.knee || c.vide) return;
+    const w = num(c.inner, num(c.largeur_mm) - 2 * T);
+    c.cases.forEach((k) => {
+      const h = num(k.hauteur_mm), was = k.type;
+      if (k.type === 'caisse' && (D < 250 || h < CASE_MIN.caisse)) k.type = h >= CASE_MIN.tiroir && h <= 450 ? 'tiroir' : 'ouvert';
+      if (k.type === 'abattant' && h < CASE_MIN.abattant) k.type = h >= CASE_MIN.tiroir ? 'tiroir' : 'ouvert';
+      if (k.type === 'abattant' && h > 800) k.type = 'porte';
+      if (k.type === 'tiroir' && h > 450) k.type = 'porte';
+      if (k.type === 'tiroir' && h < CASE_MIN.tiroir) k.type = 'ouvert';
+      if (k.type === 'porte' && (h < CASE_MIN.porte || w < 150)) k.type = 'ouvert';
+      if (k.type !== was && k._filler) k.contenu = k.type === 'porte' ? 'placard' : k.type === 'tiroir' ? 'tiroir' : k.contenu;
+      if (k.type === 'tiroir' && w > 1000) {
+        const n = Math.min(3, Math.ceil((w + T) / (1000 + T)));
+        if ((w - (n - 1) * T) / n > 1000) k.type = 'porte';
+        else k.parts = Array.from({ length: n }, () => ({ type: 'tiroir', contenu: k.contenu }));
+      }
+      if (k.inner) {
+        if (h < 320 || D < 320) k.inner.drawers = 0;
+        if (h < 420) k.inner.shelves = 0;
+        if (!k.inner.drawers && !k.inner.shelves) delete k.inner;
+      }
+    });
   });
 }
 function proDressingText(mods) {
@@ -377,9 +434,9 @@ function proDressingText(mods) {
 
 /* ---------- one variant ---------- */
 function buildVariant(ctx, vi) {
-  const notes = [];
   let fabWanted = (FAB_MAP[ctx.fab] || FAB_MAP.mixte)[vi];
   const specs = specsFor(ctx);
+  const notes = [...specs.notes];
   const slotsAll = [];
   itemsOf(ctx.project).forEach((it) => {
     if (it.kind) return;
@@ -388,8 +445,8 @@ function buildVariant(ctx, vi) {
   });
   // objects the user added by hand: name, clear height and width, how it is closed
   (ctx.custom || []).forEach((c) => {
-    const n = clamp(Math.round(num(c.n)), 0, 20), h = clamp(num(c.h), 60, 2400), w = clamp(num(c.w), 100, 1200);
     const type = ['ouvert', 'porte', 'tiroir', 'caisse', 'abattant'].includes(c.type) ? c.type : 'ouvert';
+    const n = clamp(Math.round(num(c.n)), 0, 20), h = clamp(num(c.h), CASE_MIN[type] || 60, 2400), w = clamp(num(c.w), 100, 1200);
     const it = { nom: String(c.nom || 'Objet').slice(0, 40) };
     for (let k = 0; k < n; k++) slotsAll.push({ it, h, w, d: clamp(num(c.d, 250), 100, 700), type, pos: h > 900 ? 'bas' : 'mid', rod: false, label: it.nom.toLowerCase().slice(0, 16) });
   });
@@ -404,6 +461,7 @@ function buildVariant(ctx, vi) {
     extra++;
   }
   proDressing(ctx, vi, mods);
+  mods.forEach(sanitize);
   let caissonFix = null;
   if (fellBack) {
     // Which measure blocks the ready-made cabinets, and the nearest values that would let one in: the user
@@ -478,7 +536,7 @@ function buildVariant(ctx, vi) {
   return {
     nom: NOMS[vi], resume, duree, difficulte, enseignes: [], magasin: ctx.magasin,
     tv: ctx.project === 'tv' && num(ctx.items.tv) > 0, finitions: fin, systeme: allCais && vi === 0 && sysUsed.length === 1 ? { nom: sysUsed[0], shop: mods[0].colonnes.find((c) => c._sys)._sys.shop, front: mods[0].colonnes.find((c) => c._sys)._sys.front } : null,
-    modules: mods.map(clean), liste, attention: notes.join(' '), caissonFix,
+    modules: mods.map(clean), liste, attention: [...new Set(notes)].join(' '), caissonFix,
   };
 }
 const joinFr = (a) => (a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' et ' + a[a.length - 1]);
@@ -500,7 +558,7 @@ function contentText(slots, mods) {
 }
 function clean(m) {
   const o = { ...m }; Object.keys(o).forEach((k) => { if (k[0] === '_') delete o[k]; });
-  o.colonnes = m.colonnes.map((c) => { const r = { largeur_mm: c.largeur_mm, ref: c.ref || '', cases: c.cases.map((k) => { const q = { hauteur_mm: k.hauteur_mm, type: k.type, contenu: k.contenu }; if (k.tringle) q.tringle = true; if (k.inner) q.inner = { ...k.inner }; return q; }) }; if (c.vide) r.vide = true; return r; });
+  o.colonnes = m.colonnes.map((c) => { const r = { largeur_mm: c.largeur_mm, ref: c.ref || '', cases: c.cases.map((k) => { const q = { hauteur_mm: k.hauteur_mm, type: k.type, contenu: k.contenu }; if (k.tringle) q.tringle = true; if (k.inner) q.inner = { ...k.inner }; if (k.parts) q.parts = k.parts.map((x) => ({ ...x })); return q; }) }; if (c.vide) r.vide = true; return r; });
   return o;
 }
 
@@ -534,12 +592,15 @@ function layoutAll(ctx, vi, specs, fabWanted, slotsAll, extra) {
       const tall = spec.Hmax > 1200 && !spec.desk;
       m.largeur_mm = R5(spec.Wmax);
       if (spec.desk) {
-        m.hauteur_mm = Math.min(spec.Hmax, P.deskH || 750); m.pieds_mm = 0; m.epaisseur_plateau_mm = topFor(vi, false, true);
+        m.hauteur_mm = F5(Math.min(spec.Hmax, P.deskH || 750)); m.pieds_mm = 0; m.epaisseur_plateau_mm = topFor(vi, false, true);
       } else {
-        m.hauteur_mm = R5(Math.min(spec.Hmax - (spec.Hmax > 1500 ? 15 : 0), P.Hcap || 99999));
+        m.hauteur_mm = F5(Math.min(spec.Hmax - (spec.Hmax > 1500 ? 15 : 0), P.Hcap || 99999));
         m.pieds_mm = legsFor(ctx, spec, tall, null); m.epaisseur_plateau_mm = topFor(vi, tall, false);
+        // un meuble bas garde de quoi ranger : sous 16 cm de case, les pieds sautent
+        if (m.hauteur_mm - m.epaisseur_plateau_mm - m.pieds_mm - T < 160) m.pieds_mm = 0;
+        if (m.hauteur_mm - m.epaisseur_plateau_mm - T < 160) m.epaisseur_plateau_mm = 18;
       }
-      m.profondeur_mm = R5(clamp(Math.min(spec.Cmax - 20, P.depth), 150, 900));
+      m.profondeur_mm = F5(Math.min(spec.Cmax, clamp(Math.min(spec.Cmax - 20, P.depth), 150, 900)));
       const innerW = m.largeur_mm - 2 * T;
       if (spec.desk) {
         const sw = 420, nS = innerW >= 1700 ? 2 : innerW >= 1100 ? 1 : 0;
@@ -694,8 +755,11 @@ function design(input) {
   // Leroy Merlin refuses the lookup, so its lines stay bare. With both shops allowed, or none chosen, the
   // materials go to Castorama for that reason alone. A shopper who ticked Leroy Merlin only still gets it.
   const magasin = shopsIn.has('Castorama') || !shopsIn.size ? 'Castorama' : shopsIn.has('Leroy Merlin') ? 'Leroy Merlin' : 'Castorama';
-  const zones = (input.zones || []).filter((z) => num(z.A) > 0 && num(z.B) > 0 && num(z.C) > 0);
-  if (!zones.length) throw new Error('no_zone');
+  /* Les zones gardent leur numero : l'appli retrouve la zone d'un module par ce numero. Filtrer la liste
+     ici decalait tout des qu'une zone n'etait pas mesuree. Une zone vide ou trop petite est sautee plus
+     loin, avec un mot pour la seconde. */
+  const zones = (input.zones || []).map((z) => z || {});
+  if (!zones.some((z) => num(z.A) >= ZMIN.A && num(z.B) >= ZMIN.B && num(z.C) >= ZMIN.C)) throw new Error('no_zone');
   const ctx = { project, items, custom: Array.isArray(input.custom) ? input.custom : [], zones, fab: input.fab || 'mixte', level: input.level || 'bricoleur', tools: new Set(input.tools || []), shops: shopsIn, mix, magasin,
     ambiance: AMB[input.ambiance] ? input.ambiance : 'bois', robot: !!num(items.robot) };
   return [0, 1, 2].map((vi) => buildVariant(ctx, vi));

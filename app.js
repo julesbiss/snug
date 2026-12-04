@@ -929,6 +929,21 @@ $('#angIn').addEventListener('input', (e) => {
   z.ang = v; rectToQ(z); zBox(z); zoneAuto(z); syncZoneInputs(S.sel); angLabel(v); drawCotes();
 });
 const zonesOk = () => S.zones.length > 0 && S.zones.every((z) => pos(z.A) && pos(z.B) && pos(z.C));
+/* La plus petite zone ou un meuble a un sens — la meme que celle du moteur. Une zone de 4,5 cm de haut,
+   c'est presque toujours une unite oubliee : on le dit ici, avec l'unite en cours, plutot que de laisser
+   le calcul echouer deux ecrans plus loin. */
+const ZONE_MIN = { A: 300, B: 200, C: 120 };
+function zoneTooSmall() {
+  for (let i = 0; i < S.zones.length; i++) {
+    const z = S.zones[i];
+    const bad = [['A', 'largeur'], ['B', 'hauteur'], ['C', 'profondeur']].find(([k]) => pos(z[k]) < ZONE_MIN[k]);
+    if (!bad) continue;
+    const [k, what] = bad, v = pos(z[k]);
+    const hint = UNIT === 'mm' && v * 10 >= ZONE_MIN[k] ? ` Les cotes sont en millimètres : ${unum(v)} mm, c’est ${String(v / 10).replace('.', ',')} cm.` : '';
+    return `Zone ${i + 1} : ${dim(v)} de ${what}, c’est trop petit pour un meuble (${dim(ZONE_MIN[k])} minimum).${hint}`;
+  }
+  return '';
+}
 
 /* ================= profile options ================= */
 function optButtons(el, list, getOn, onPick, imgOf) {
@@ -1069,6 +1084,8 @@ $('#nextBtn').onclick = () => {
     $('#zoneErr').textContent = S.zones.length ? 'Donnez au moins une mesure pour chaque zone (largeur, hauteur ou profondeur).' : 'Dessinez au moins une zone sur la photo.';
     $('#zoneErr').hidden = false; return;
   }
+  const tiny = S.step === 1 ? zoneTooSmall() : '';
+  if (tiny) { $('#zoneErr').textContent = tiny; $('#zoneErr').hidden = false; return; }
   $('#zoneErr').hidden = true;
   if (S.step < 3) return show(S.step + 1);
   if (S.step === 3) { // a short, honest wait: the design is computed while the three stages tick
@@ -1609,13 +1626,14 @@ function cellCtx(ref) {
 const joinsRail = (L, c) => L.cells.some((o) => o !== c && o.type === 'coulissant' && Math.round(o.y) === Math.round(c.y) && Math.round(o.h) === Math.round(c.h)
   && (Math.abs(o.x + o.w - c.x) <= 60 || Math.abs(c.x + c.w - o.x) <= 60));
 function cellRules(L, c) {
-  const w = c.w, h = c.h, D = L.D, mm = (v) => dim(v);
+  // comparees au millimetre affiche : une case de 319,6 mm s'affiche 320 et ne doit pas etre refusee a 320
+  const w = Math.round(c.w), h = Math.round(c.h), D = Math.round(L.D), mm = (v) => dim(v);
   const mini = (v) => `${dim(v)} minimum`, maxi = (v) => `${dim(v)} maximum`;
   return {
     ouvert: '', porte: h < 150 || w < 150 ? `Case trop petite pour une porte (${mm(w)} × ${mm(h)}, il faut ${mini(150)}).` : '',
     tiroir: h < 80 ? `Case trop basse pour un tiroir : ${mm(h)}, il faut ${mini(80)}.` : h > 450 ? `Case trop haute pour un tiroir : ${mm(h)}, ${maxi(450)}. Ajoutez d’abord une étagère.` : w > 1000 ? `Case trop large pour un tiroir : ${mm(w)}, ${maxi(1000)}.` : '',
     caisse: h < 140 ? `Case trop basse pour une caisse : ${mm(h)}, il faut ${mini(140)}.` : D < 250 ? `Meuble pas assez profond pour une caisse : ${mm(D)}, il faut ${dim(250)}.` : '',
-    abattant: h < 200 ? `Case trop basse pour un abattant : ${mm(h)}, il faut ${mini(200)}.` : h > 800 ? `Case trop haute pour un abattant : ${mm(h)}, ${maxi(800)}.` : '',
+    abattant: h < 180 ? `Case trop basse pour un abattant : ${mm(h)}, il faut ${mini(180)}.` : h > 800 ? `Case trop haute pour un abattant : ${mm(h)}, ${maxi(800)}.` : '',
     tringle: h < 900 ? `Il faut au moins ${dim(900)} de haut pour une penderie : cette case fait ${mm(h)}. Fusionnez-la avec la case du dessus ou du dessous.` : D < 480 ? `Il faut au moins ${dim(480)} de profondeur pour une penderie : le meuble fait ${mm(D)}.` : '',
     shelfIn: h < 420 ? `Case trop basse pour une étagère intérieure : ${mm(h)}, il en faut ${dim(420)}.` : '',
     drawerIn: h < 320 ? `Case trop basse pour un tiroir caché : ${mm(h)}, il en faut ${dim(320)}.` : D < 320 ? `Meuble pas assez profond pour un tiroir caché : ${mm(D)}, il en faut ${dim(320)}.` : '',
@@ -1760,6 +1778,9 @@ function cellOp(op) {
   const X = cellCtx(S.selCell); if (!X) return; const { col, k, o, parts, np, L, c } = X, rules = cellRules(L, c), ref = S.selCell, cs = col.cases, T = 18;
   const say = (m) => { S.cellMsg = m; renderCell(); };
   const n0 = cs.length, nc0 = X.m.colonnes.length;
+  let after = '';   // un mot a dire une fois l'operation faite (une facade qui a du changer, par exemple)
+  // le nom de ce qui bloque, pour le dire en clair
+  const tooLow = (k2, h) => { const l = caseLim(k2); return h < l.hMin - .5 ? `${dim(l.hMin)} minimum pour ${l.hMinWhy || 'une case'}` : ''; };
   if (op === 'mergeUp' && ref.ri >= n0 - 1) return say('Cette case est déjà tout en haut de sa colonne.');
   if (op === 'mergeDown' && ref.ri <= 0) return say('Cette case est déjà tout en bas de sa colonne.');
   if (op === 'left' && ref.ci <= 0) return say('Cette colonne est déjà la première à gauche.');
@@ -1781,10 +1802,25 @@ function cellOp(op) {
     if (!inn.shelves && !inn.drawers) delete o.inner;
   } else if (op.startsWith('type:')) { const t = op.slice(5); if (rules[t]) return say(rules[t]); o.type = t; if (t !== 'ouvert' && o.contenu === 'rangement') o.contenu = ''; }
   else if (op === 'tringle') { if (!o.tringle && rules.tringle) return say(rules.tringle); o.tringle = !o.tringle; if (o.tringle && !o.contenu) o.contenu = 'penderie'; }
-  else if (op === 'split') { if (rules.split) return say(rules.split); const h = (num(k.hauteur_mm) - T) / 2; const copy = { ...k, hauteur_mm: h, tringle: false }; if (k.parts) copy.parts = k.parts.map((x) => ({ ...x })); cs.splice(ref.ri, 1, copy, { hauteur_mm: h, type: 'ouvert', contenu: '' }); }
+  else if (op === 'split') {
+    if (rules.split) return say(rules.split);
+    realHeights(X);
+    const h = (num(k.hauteur_mm) - T) / 2; const copy = { ...k, hauteur_mm: h, tringle: false }; if (k.parts) copy.parts = k.parts.map((x) => ({ ...x }));
+    const why = tooLow(copy, h); if (why) return say(`Case trop basse pour être coupée en deux : chaque moitié ferait ${dim(h)}, ${why}.`);
+    cs.splice(ref.ri, 1, copy, { hauteur_mm: h, type: 'ouvert', contenu: '' });
+  }
   else if (op === 'mergeUp' || op === 'mergeDown') {
     const j = op === 'mergeUp' ? ref.ri + 1 : ref.ri - 1, o = cs[j]; if (!o) return;
-    const merged = { ...k, hauteur_mm: num(k.hauteur_mm) + num(o.hauteur_mm) + T, tringle: !!(k.tringle || o.tringle) };
+    realHeights(X);
+    const merged = { ...k, hauteur_mm: num(k.hauteur_mm) + num(cs[j].hauteur_mm) + T, tringle: !!(k.tringle || o.tringle) };
+    /* Reunies, deux cases peuvent depasser ce que leur facade supporte : deux tiroirs empiles ne font pas
+       un tiroir de 50 cm. La facade passe alors en porte, et on le dit. */
+    const l = caseLim(merged);
+    if (merged.hauteur_mm > l.hMax + .5) {
+      const fix = (q) => { if (['tiroir', 'abattant', 'rainure'].includes(q.type)) { q.type = 'porte'; delete q.battants; delete q.charnieres; if (q.contenu === 'tiroir') q.contenu = ''; } };
+      (merged.parts || [merged]).forEach(fix);
+      after = `La case réunie fait ${dim(merged.hauteur_mm)} : trop haute pour ${l.hMaxWhy || 'cette façade'} (${dim(l.hMax)} au plus), elle passe en porte.`;
+    }
     cs.splice(Math.min(ref.ri, j), 2, merged); ref.ri = Math.min(ref.ri, j);
   }
   else if (op === 'left' || op === 'right') { const cols = X.m.colonnes, j = op === 'left' ? ref.ci - 1 : ref.ci + 1; [cols[ref.ci], cols[j]] = [cols[j], cols[ref.ci]]; ref.ci = j; }
@@ -1793,23 +1829,37 @@ function cellOp(op) {
     const d = (op === 'taller' ? 1 : -1) * 20, up = ref.ri < n0 - 1, j = up ? ref.ri + 1 : ref.ri - 1;
     if (j < 0 || j >= n0) return say('Cette colonne n’a qu’une case : ajoutez d’abord une étagère.');
     realHeights(X); const mine = num(cs[ref.ri].hauteur_mm), other = num(cs[j].hauteur_mm);
-    if (mine + d < 80) return say('Cette case ne peut pas être plus basse que 80 mm.');
-    if (other - d < 80) return say(`La case ${up ? 'du dessus' : 'du dessous'} ne peut pas être plus basse que 80 mm.`);
+    const lm = caseLim(cs[ref.ri]), lo2 = caseLim(cs[j]);
+    if (mine + d < Math.min(mine, Math.max(80, lm.hMin))) return say(`Cette case ne peut pas être plus basse : ${dim(Math.max(80, lm.hMin))} minimum${lm.hMinWhy ? ' pour ' + lm.hMinWhy : ''}.`);
+    if (mine + d > Math.max(mine, lm.hMax)) return say(`Cette case ne peut pas être plus haute : ${dim(lm.hMax)} au plus pour ${lm.hMaxWhy}.`);
+    if (other - d < Math.min(other, Math.max(80, lo2.hMin))) return say(`La case ${up ? 'du dessus' : 'du dessous'} ne peut pas être plus basse : ${dim(Math.max(80, lo2.hMin))} minimum${lo2.hMinWhy ? ' pour ' + lo2.hMinWhy : ''}.`);
+    if (other - d > Math.max(other, lo2.hMax)) return say(`La case ${up ? 'du dessus' : 'du dessous'} ne peut pas être plus haute : ${dim(lo2.hMax)} au plus pour ${lo2.hMaxWhy}.`);
     cs[ref.ri].hauteur_mm = mine + d; cs[j].hauteur_mm = other - d;
   } else if (op === 'splitH') {
     if (np >= 3) return say('Une case se divise en deux ou trois, pas plus.');
     if (c.w < 320) return say(`Case trop étroite pour être divisée : ${dim(c.w)}, il en faut ${dim(320)}.`);
     const list = parts ? parts.slice() : [{ type: k.type, contenu: k.contenu, tringle: !!k.tringle }];
     list.splice(ref.pi + 1 || 1, 0, { type: 'ouvert', contenu: '' });
+    // la largeur de toute la case, partagee en un compartiment de plus : chacun doit garder sa facade
+    const full = L.cells.filter((x) => x.key.startsWith(`${ref.ci}-${ref.ri}-`)).reduce((a, x) => a + x.w, 0) + (np - 1) * T;
+    const pw = (full - (list.length - 1) * T) / list.length;
+    const bad = list.find((q) => caseLim(q).wMin > pw + .5);
+    if (bad) { const l = caseLim(bad); return say(`Une fois divisée, chaque compartiment ferait ${dim(pw)} de large : ${dim(l.wMin)} minimum pour ${l.wMinWhy}.`); }
     k.parts = list; delete k.tringle;
   } else if (op === 'mergeH') {
     if (!parts) return say('Cette case n’est pas divisée.');
     const keep = parts[ref.pi] || parts[0];
     k.type = keep.type; k.contenu = keep.contenu; k.tringle = !!keep.tringle; delete k.parts; ref.pi = 0;
+    // un compartiment de tiroir rendu a toute la largeur peut depasser ce qu'un tiroir supporte
+    const full = L.cells.filter((x) => x.key.startsWith(`${ref.ci}-${ref.ri}-`)).reduce((a, x) => a + x.w, 0) + (np - 1) * T;
+    const lk = caseLim(k);
+    if (full > lk.wMax + .5) { after = `Réunie, la case fait ${dim(full)} de large : trop large pour ${lk.wMaxWhy} (${dim(lk.wMax)} au plus), elle passe en porte.`; k.type = 'porte'; k.battants = 2; if (k.contenu === 'tiroir') k.contenu = ''; }
   } else if (op === 'colSplit') {
     const cols = X.m.colonnes; realWidths(X, L);
     const w = num(cols[ref.ci].largeur_mm), half = (w - L.divT) / 2;
     if (half < 180) return say(`Colonne trop étroite pour être coupée en deux : ${dim(X.colW)}, il en faut ${dim(380)}.`);
+    const badC = cs.map((q) => caseLim(q)).find((l) => l.wMin > half + .5);
+    if (badC) return say(`Coupée en deux, la colonne ferait ${dim(half)} de large : ${dim(badC.wMin)} minimum pour ${badC.wMinWhy}. Changez d’abord cette façade.`);
     const H = cs.reduce((a, k) => a + num(k.hauteur_mm), 0) + (cs.length - 1) * T;
     cols[ref.ci].largeur_mm = half;
     cols.splice(ref.ci + 1, 0, { largeur_mm: half, cases: [{ hauteur_mm: H, type: 'ouvert', contenu: '' }] });
@@ -1818,10 +1868,13 @@ function cellOp(op) {
     const cols = X.m.colonnes; if (cols.length < 2) return say('Il n’y a qu’une seule colonne.');
     realWidths(X, L);
     const j = ref.ci < cols.length - 1 ? ref.ci + 1 : ref.ci - 1;
-    cols[ref.ci].largeur_mm = num(cols[ref.ci].largeur_mm) + num(cols[j].largeur_mm) + L.divT;
+    const wM = num(cols[ref.ci].largeur_mm) + num(cols[j].largeur_mm) + L.divT;
+    const badM = cs.map((q) => caseLim(q)).find((l) => l.wMax < wM - .5);
+    if (badM) return say(`Réunie, la colonne ferait ${dim(wM)} de large : ${dim(badM.wMax)} au plus pour ${badM.wMaxWhy}. Divisez d’abord cette case.`);
+    cols[ref.ci].largeur_mm = wM;
     cols.splice(j, 1); if (j < ref.ci) ref.ci = j; ref.ri = clamp(ref.ri, 0, cols[ref.ci].cases.length - 1);
   }
-  X.p.edited = true; E.state = {}; S.cellMsg = ''; tap(12);
+  X.p.edited = true; E.state = {}; S.cellMsg = after; tap(12);
   [0, 1].forEach((kk) => { getSt(`${S.active}:${ref.mi}:${ref.ci}-${ref.ri}-${ref.pi || 0}:${kk}`).target = 1; }); // the case just changed opens, so the new door or drawer is seen working
   try { localStorage.setItem('snug.edited', '1'); } catch {}
   refreshAll(); if (E.inited) build3D(); renderCell(); renderTabs();
@@ -1926,10 +1979,28 @@ function renderSpecs(p, cu, Ls, wTot, hMax, dMax) {
   ];
   $('#pSpecs').innerHTML = rows.map(([k, v]) => `<div class="specrow"><span>${escH(k)}</span><b>${escH(String(v))}</b></div>`).join('');
 }
+/* Un meuble agrandi aux fleches au-dela de sa zone : la bulle le disait pendant le geste, puis plus rien.
+   La remarque reste sur la proposition tant que c'est vrai, pour qu'on ne commande pas 4 m de meuble pour
+   un mur de 3,50 m. */
+function overflowNotes(p) {
+  const by = new Map();
+  (p.modules || []).forEach((m, mi) => {
+    const z = zoneFor(m, mi); if (!z) return; const L = layoutModule(m, z), k = (parseInt(m.zone, 10) || mi + 1);
+    const g = by.get(k) || { z, w: 0, h: 0 }; g.w += L.W; g.h = Math.max(g.h, L.H); by.set(k, g);
+  });
+  const out = [];
+  by.forEach(({ z, w, h }, k) => {
+    const ow = pos(z.A) ? w - pos(z.A) : 0, oh = pos(z.B) ? h - pos(z.B) : 0, nz = by.size > 1 ? ` ${k}` : '';
+    if (ow > 5) out.push(`Le meuble dépasse la zone${nz} de ${dim(ow)} en largeur : vérifiez qu’il passe avant d’acheter.`);
+    if (oh > 5) out.push(`Le meuble dépasse la zone${nz} de ${dim(oh)} en hauteur : vérifiez qu’il passe avant d’acheter.`);
+  });
+  return out;
+}
 function renderWarn(p) {
-
-
-  const el = $('#pWarn'); el.innerHTML = ''; el.hidden = !p.attention;
+  const el = $('#pWarn'); el.innerHTML = '';
+  const over = overflowNotes(p);
+  el.hidden = !p.attention && !over.length;
+  over.forEach((t) => { const d = document.createElement('div'); d.className = 'overwarn'; d.textContent = t; el.appendChild(d); });
   if (!p.attention) return;
   const fix = Array.isArray(p.caissonFix) ? p.caissonFix : [];
   const rest = fix.length ? fix.reduce((t, f) => t.replace(f.text, ''), p.attention).replace(/\s+/g, ' ').trim() : p.attention;
@@ -2403,9 +2474,24 @@ function nestPieces(list, SH) {
   }
   return boards;
 }
+/* Une piece plus grande que le panneau vendu — le fond d'un meuble de 2,80 m, le cote d'un bureau de
+   64 cm de fond dans un pin de 60 cm de large — se compose de bandes collees chant contre chant. Avant,
+   elle partait sur un panneau a part que la liste de courses ne comptait pas : on repartait du magasin
+   avec une piece en moins. */
+function fitPieces(list, SH) {
+  return list.flatMap((it) => {
+    if ((it.L <= SH.L && it.l <= SH.l) || (it.l <= SH.L && it.L <= SH.l)) return [it];
+    const nL = Math.ceil(it.L / SH.L), nl = Math.ceil(it.l / SH.l), n = nL * nl, out = [];
+    for (let a = 0; a < nL; a++) for (let b = 0; b < nl; b++) {
+      const k = a * nl + b + 1;
+      out.push({ ...it, code: `${it.code}.${k}`, nom: `${it.nom} (${k}/${n}, à coller)`, L: Math.ceil(it.L / nL), l: Math.ceil(it.l / nl), joint: true });
+    }
+    return out;
+  });
+}
 function cutPlans(p, cu, N) {
   const out = [], by = (role) => N.parts.filter((x) => x.role === role);
-  const grp = (sheet, what, pieces) => { if (sheet && pieces.length) out.push({ sheet, what, boards: nestPieces(pieces, sheet), pieces }); };
+  const grp = (sheet, what, pieces) => { if (!sheet || !pieces.length) return; const ps = fitPieces(pieces, sheet); out.push({ sheet, what, boards: nestPieces(ps, sheet), pieces: ps }); };
   /* Un tiroir cache, c'est cinq panneaux, pas un bloc : sans ca, un dressing a neuf tiroirs caches
      annoncait neuf pieces a decouper la ou il en faut quarante-cinq. */
   const struct = by('struct'), hidden = struct.filter((x) => x.o && x.o.kind === 'drawer');
@@ -3370,8 +3456,10 @@ function innerPieces(c, L) {
   const t = L.t, D = L.D, out = [], x = c.x + 14, w = c.w - 28, d = Math.max(150, D - 90), z = 24;
   const avail = c.h - 24, part = nD && nS ? .58 : nD ? .94 : 0;
   const dh = nD ? clamp(Math.min(230, avail * part / nD) - 8, 85, 230) : 0;
+  // jamais plus de tiroirs que la case n'en contient : au-dela, ils sortaient par le haut de la case
+  const nFit = dh ? Math.min(nD, Math.floor((c.h - 10) / (dh + 10))) : 0;
   let y = c.y + 10;
-  for (let i = 0; i < nD; i++) { out.push({ kind: 'drawer', x, y, w, h: dh, d, z, n: i + 1 }); y += dh + 10; }
+  for (let i = 0; i < nFit; i++) { out.push({ kind: 'drawer', x, y, w, h: dh, d, z, n: i + 1 }); y += dh + 10; }
   const top = c.y + c.h - (c.rod ? 150 : 16), room = top - y;
   if (nS && room > (nS + 1) * 90) { const gap = room / (nS + 1); for (let i = 1; i <= nS; i++) out.push({ kind: 'shelf', x, y: y + gap * i, w, h: t, d: D - 40, z: 12, n: i }); }
   return out;
@@ -3708,7 +3796,7 @@ document.querySelectorAll('#modeSeg button').forEach((b) => b.addEventListener('
    sous une taille utile. Les cotes hors tout du meuble ne bougent pas, les autres cases non plus, et le
    plan reecrit garde les tailles reelles de toutes les cases — sinon les proportions derivent a chaque
    glissement. */
-const MIN_CASE = 120, MIN_COL = 200;
+const MIN_CASE = 120, MIN_COL = 200, PANEL_MAX = 2480;
 function innerGrips(L) {
   const out = [];
   /* Dans un caisson du commerce, la largeur vient du catalogue et ne se discute pas — mais l'etagere, elle,
@@ -3741,35 +3829,100 @@ const realColWidths = (m, L) => (m.colonnes || []).map((c, ci) => {
   const cells = L.cells.filter((x) => x.col === ci);
   return cells.length ? Math.max(...cells.map((x) => x.x + x.w)) - Math.min(...cells.map((x) => x.x)) : pos(c && c.largeur_mm, 1);
 });
+/* Ce que chaque case accepte, en hauteur et en largeur : les memes seuils que la feuille de la case
+   (cellRules). Les fleches, les separations et les fusions s'arretent la, au lieu de fabriquer une case que
+   l'appli refuserait si on la demandait a la main — un tiroir de 54 cm, une porte de 12 cm. */
+function caseLim(k) {
+  const out = { hMin: MIN_CASE, hMax: Infinity, wMin: 100, wMax: Infinity, why: '' };
+  const parts = k && Array.isArray(k.parts) && k.parts.length > 1 ? k.parts : [k || {}];
+  const up = (key, v, why) => { if (key.endsWith('Min') ? v > out[key] : v < out[key]) { out[key] = v; if (why) out[key + 'Why'] = why; } };
+  parts.forEach((o) => {
+    const t = o && o.type;
+    if (t === 'tiroir') { up('hMax', 450, 'un tiroir'); up('wMax', 1000, 'un tiroir'); }
+    if (t === 'caisse') up('hMin', 140, 'une caisse');
+    if (t === 'porte') { up('hMin', 150, 'une porte'); up('wMin', num(o.battants) === 2 ? 500 : 150, 'une porte'); if (num(o.battants) === 1) up('wMax', 1000, 'une porte à un battant'); }
+    if (t === 'abattant') { up('hMin', 180, 'un abattant'); up('hMax', 800, 'un abattant'); }
+    if (t === 'rainure') { up('wMin', 400, 'des panneaux à rainures'); up('hMax', 900, 'des panneaux à rainures'); }
+    if (t === 'coulissant') up('hMin', 300, 'des portes coulissantes');
+    if (o && o.tringle) up('hMin', 900, 'une penderie');
+  });
+  if (k && k.tringle) up('hMin', 900, 'une penderie');
+  if (k && k.inner) { if (num(k.inner.drawers)) up('hMin', 320, 'des tiroirs cachés'); if (num(k.inner.shelves)) up('hMin', 420, 'une étagère intérieure'); }
+  const np = parts.length;   // une case divisee : chaque compartiment a ses limites, la colonne les additionne
+  if (np > 1) { out.wMin = out.wMin * np + (np - 1) * 18; out.wMax = out.wMax * np + (np - 1) * 18; }
+  return out;
+}
+// les bornes de chaque case d'une colonne (hauteur), ou de chaque colonne (largeur) ; une case deja hors
+// de ses bornes garde sa taille, elle ne bloque pas tout le reste
+const rowLims = (m, ci, hs) => (m.colonnes[ci].cases || []).map((k, j) => { const l = caseLim(k); return { lo: Math.min(l.hMin, hs[j]), hi: Math.max(l.hMax, hs[j]), l }; });
+const colLims = (m, ws) => (m.colonnes || []).map((c, j) => {
+  let lo = MIN_COL, hi = Infinity;
+  if (c && !c.vide) (c.cases || []).forEach((k) => { const l = caseLim(k); lo = Math.max(lo, l.wMin); hi = Math.min(hi, l.wMax); });
+  return { lo: Math.min(lo, ws[j]), hi: Math.max(hi, ws[j]) };
+});
 /* Retrecir le meuble comme le ferait un menuisier : les tiroirs et les petites cases gardent leur taille,
-   ce sont les grandes qui rendent la place. Avant, tout suivait en proportion, et une fleche tiree trop
-   loin donnait des tiroirs de 1 mm. Agrandir, en revanche, profite a tout le monde en proportion.
+   ce sont les grandes qui rendent la place. Agrandir profite a tout le monde en proportion — sauf a ce qui
+   a une taille maxi : un tiroir s'arrete a 45 cm, et c'est la niche ou la porte voisine qui prend le reste.
    Toujours calcule depuis les tailles du debut du geste, pour qu'un aller-retour du doigt rende le meuble
    tel qu'il etait. */
-function fitSizes(hs, d, floor) {
-  const sum = hs.reduce((a, h) => a + h, 0) || 1;
-  if (d >= 0) return hs.map((h) => h * (sum + d) / sum);
-  const ex = hs.map((h) => Math.max(0, h - floor)), E = ex.reduce((a, x) => a + x, 0);
-  const r = E ? Math.min(1, -d / E) : 0;
-  return hs.map((h, j) => h - ex[j] * r);
+function fitSizes(hs, d, lims) {
+  const lo = lims.map((x) => x.lo), hi = lims.map((x) => x.hi);
+  if (d < 0) {
+    const ex = hs.map((h, j) => Math.max(0, h - lo[j])), E = ex.reduce((a, x) => a + x, 0);
+    const r = E ? Math.min(1, -d / E) : 0;
+    return hs.map((h, j) => h - ex[j] * r);
+  }
+  const out = hs.slice(); let left = d;
+  for (let it = 0; it < 12 && left > .01; it++) {
+    const act = out.map((h, j) => (hi[j] - h > .01 ? j : -1)).filter((j) => j >= 0);
+    if (!act.length) break;
+    const W = act.reduce((a, j) => a + out[j], 0) || 1; let used = 0;
+    act.forEach((j) => { const add = Math.min(hi[j] - out[j], left * out[j] / W); out[j] += add; used += add; });
+    left -= used;
+  }
+  if (left > .01) { const W = out.reduce((a, h) => a + h, 0) || 1; return out.map((h) => h + left * h / W); }
+  return out;
 }
-const roomOf = (hs, floor) => hs.reduce((a, h) => a + Math.max(0, h - floor), 0);
+const shrinkRoom = (hs, l) => hs.reduce((a, h, j) => a + Math.max(0, h - l[j].lo), 0);
+const growRoom = (hs, l) => hs.reduce((a, h, j) => a + Math.max(0, l[j].hi - h), 0);
 function gripSizes(o, axis) {
   return axis === 'w' ? realColWidths(o.m, o.L)
     : (o.m.colonnes || []).map((c, ci) => (c && !c.vide ? realRowHeights(o.m, o.L, ci) : null));
 }
-// Jusqu'ou on peut retrecir : la colonne la plus chargee dit stop quand ses grandes cases sont a la taille utile.
-function gripFloor(axis, sz, v0) {
-  const room = axis === 'w' ? roomOf(sz, MIN_COL)
-    : Math.min(Infinity, ...sz.filter(Boolean).map((hs) => roomOf(hs, MIN_CASE)));
+function gripLims(o, axis, sz) {
+  return axis === 'w' ? colLims(o.m, sz) : sz.map((hs, ci) => (hs ? rowLims(o.m, ci, hs) : null));
+}
+// Jusqu'ou on peut retrecir, et jusqu'ou agrandir : la colonne la plus chargee dit stop.
+function gripFloor(axis, sz, lims, v0) {
+  const room = axis === 'w' ? shrinkRoom(sz, lims) : Math.min(Infinity, ...sz.map((hs, ci) => (hs ? shrinkRoom(hs, lims[ci]) : Infinity)));
   return isFinite(room) ? Math.ceil((v0 - room) / 10) * 10 : 0;
 }
-function gripFit(m, axis, sz, d) {
-  if (axis === 'w') { const nw = fitSizes(sz, d, MIN_COL); (m.colonnes || []).forEach((c, j) => { if (c && nw[j] > 0) c.largeur_mm = Math.round(nw[j]); }); return; }
+function gripCeil(axis, sz, lims, v0) {
+  const room = axis === 'w' ? growRoom(sz, lims) : Math.min(Infinity, ...sz.map((hs, ci) => (hs ? growRoom(hs, lims[ci]) : Infinity)));
+  return isFinite(room) ? Math.floor((v0 + room) / 10) * 10 : Infinity;
+}
+function gripFit(m, axis, sz, lims, d) {
+  if (axis === 'w') { const nw = fitSizes(sz, d, lims); (m.colonnes || []).forEach((c, j) => { if (c && nw[j] > 0) c.largeur_mm = Math.round(nw[j]); }); return; }
   (m.colonnes || []).forEach((c, ci) => {
-    if (!sz[ci]) return; const nh = fitSizes(sz[ci], d, MIN_CASE);
+    if (!sz[ci]) return; const nh = fitSizes(sz[ci], d, lims[ci]);
     (c.cases || []).forEach((k, j) => { if (k && nh[j] > 0) k.hauteur_mm = Math.round(nh[j]); });
   });
+}
+/* Le deplacement d'une separation, sans l'ecran : deux voisines, une somme qui ne bouge pas, et chacune
+   tenue dans ses bornes. Rend la taille de la premiere et dit si une butee a joue. */
+function sepTarget(sz, i, lims, d, pitch) {
+  const both = sz[i] + sz[i + 1];
+  const loA = Math.max(lims[i].lo, both - lims[i + 1].hi), hiA = Math.min(lims[i].hi, both - lims[i + 1].lo);
+  const raw = sz[i] + d;
+  let a = Math.round(raw / pitch) * pitch;
+  if (Math.abs(a - both / 2) < Math.max(14, pitch)) a = Math.round(both / 2 / pitch) * pitch;   // le cran de l'egalite
+  if (pitch > 10) {
+    /* Une etagere de caisson se pose dans un trou, pas entre deux : la valeur bornee doit elle aussi
+       retomber sur le pas des percages, sinon la butee laisse l'etagere dans le vide. */
+    const ca = Math.ceil(loA / pitch) * pitch, fa = Math.floor(hiA / pitch) * pitch;
+    a = ca > fa ? sz[i] : clamp(a, ca, fa);
+  } else a = clamp(a, loA, hiA);
+  return { a, b: both - a, stop: raw < loA - 5 ? 'lo' : raw > hiA + 5 ? 'hi' : '' };
 }
 function gripPoint(o, axis) { const L = o.L; return new THREE.Vector3(axis === 'w' ? L.W + 90 : L.W / 2, axis === 'w' ? L.H / 2 : L.H + 90, L.D); }
 function placeGrips(force) {
@@ -3816,7 +3969,7 @@ function gripDrag(b, o, axis) {
     st = { x: e.clientX, y: e.clientY, v0: mmOf(), ux: ax / len, uy: ay / len, pxPer100: len,
       gx: gb.left + gb.width / 2 - rc.left, gy: gb.top + gb.height / 2 - rc.top }; GRIP.dragging = true;
     if (o.m.fabrication === 'caissons') { st.g = caisState(o); st.cols = JSON.parse(JSON.stringify(o.m.colonnes || [])); }
-    else { st.sz = gripSizes(o, axis); st.lo = gripFloor(axis, st.sz, st.v0); }
+    else { st.sz = gripSizes(o, axis); st.lims = gripLims(o, axis, st.sz); st.lo = gripFloor(axis, st.sz, st.lims, st.v0); st.hi = gripCeil(axis, st.sz, st.lims, st.v0); }
     gripRail(st, axis); gripRailOn(st, st.v0);
     if (E.setFast) E.setFast(true);
     b.classList.add('on');
@@ -3833,8 +3986,9 @@ function gripDrag(b, o, axis) {
   b.addEventListener('pointermove', (e) => {
     if (!st) return;
     const d = ((e.clientX - st.x) * st.ux + (e.clientY - st.y) * st.uy) / st.pxPer100 * 100;
-    const lim = axis === 'w' ? [400, 4000] : [250, 2600];
-    const want = clamp(st.v0 + d, Math.max(lim[0], st.lo || 0), lim[1]);
+    // un module en panneaux s'arrete a la longueur d'un panneau : au-dela, son fond et son dos n'existent pas d'une piece
+    const lim = axis === 'w' ? [400, st.g ? 4000 : Math.max(PANEL_MAX, st.v0)] : [250, 2600];
+    const want = clamp(st.v0 + d, Math.max(lim[0], st.lo || 0), Math.min(lim[1], st.hi || Infinity));
     let v, note = '';
     if (st.g) {                                            // ready-made cabinets: only sizes that exist in the shop
       const g = st.g, short = sysShort(g.sys);
@@ -3852,10 +4006,14 @@ function gripDrag(b, o, axis) {
     } else {
       v = Math.round(want / 10) * 10;
       if (axis === 'w') o.m.largeur_mm = v; else o.m.hauteur_mm = v;
-      gripFit(o.m, axis, st.sz, v - st.v0);
+      gripFit(o.m, axis, st.sz, st.lims, v - st.v0);
       if (st.lo && st.v0 + d < st.lo - 5) note = axis === 'h'
         ? 'Butée : une colonne n’a plus de case à réduire. Pour descendre encore, retirez une case en mode Cases.'
         : 'Butée : chaque colonne est à sa largeur mini. Pour aller plus étroit, retirez une colonne en mode Cases.';
+      else if (axis === 'w' && st.v0 + d > PANEL_MAX + 5 && (!isFinite(st.hi) || st.hi >= PANEL_MAX)) note = `Butée : un module en panneaux s’arrête à ${dim(PANEL_MAX)}, la longueur d’un panneau. Pour aller plus large, dessinez une deuxième zone à côté.`;
+      else if (isFinite(st.hi) && st.v0 + d > st.hi + 5 && st.v0 + d <= lim[1]) note = axis === 'h'
+        ? 'Butée : une colonne n’a que des cases qui ne grandissent plus (un tiroir, c’est 45 cm au plus). Ajoutez-y une case en mode Cases pour monter encore.'
+        : 'Butée : une colonne n’a que des tiroirs ou des portes à un battant, qui s’arrêtent à 1 m de large. Coupez-la en deux en mode Cases pour aller plus large.';
     }
     gripInfo(o, axis, v, note); gripDraw(); liveNumbers();
   });
@@ -3883,8 +4041,8 @@ function sepDrag(b, o, g) {
     const ax = (p1.x - p0.x) / 2 * rc.width, ay = -(p1.y - p0.y) / 2 * rc.height, len = Math.hypot(ax, ay) || 1;
     const sizes = axisY ? realRowHeights(o.m, L, g.ci) : realColWidths(o.m, L);
     const i = axisY ? g.ri : g.ci;
-    st = { x: e.clientX, y: e.clientY, ux: ax / len, uy: ay / len, pxPer100: len, sizes, i,
-           min: axisY ? MIN_CASE : MIN_COL, both: sizes[i] + sizes[i + 1], lit: null };
+    const lims = axisY ? rowLims(o.m, g.ci, sizes) : colLims(o.m, sizes);
+    st = { x: e.clientX, y: e.clientY, ux: ax / len, uy: ay / len, pxPer100: len, sizes, i, lims, both: sizes[i] + sizes[i + 1], lit: null };
     GRIP.dragging = true; b.classList.add('on');
     if (E.setFast) E.setFast(true);
     sepInfo(st);
@@ -3908,14 +4066,8 @@ function sepDrag(b, o, g) {
     if (!st) return;
     const d = ((e.clientX - st.x) * st.ux + (e.clientY - st.y) * st.uy) / st.pxPer100 * 100;
     const i = st.i;
-    const pitch = g.pitch || 10;
-    let a = Math.round((st.sizes[i] + d) / pitch) * pitch;
-    if (Math.abs(a - st.both / 2) < Math.max(14, pitch)) a = Math.round(st.both / 2 / pitch) * pitch;   // le cran de l'egalite
-    const lo = Math.min(st.min, Math.floor(st.both / 2)); a = clamp(a, lo, st.both - lo);
-    /* Une etagere de caisson se pose dans un trou, pas entre deux : la valeur bornee doit elle aussi
-       retomber sur le pas des percages, sinon la butee laisse l'etagere dans le vide. */
-    if (pitch > 10) a = clamp(Math.round(a / pitch) * pitch, Math.ceil(st.min / pitch) * pitch, Math.floor((st.both - st.min) / pitch) * pitch);
-    const b2 = Math.round(st.both - a);
+    const r = sepTarget(st.sizes, i, st.lims, d, g.pitch || 10), a = r.a, b2 = Math.round(r.b);
+    st.stop = r.stop;
     if (st.lit !== a) { tap(a === Math.round(st.both / 2) ? 14 : 7); st.lit = a; }
     const next = st.sizes.slice(); next[i] = a; next[i + 1] = b2;
     if (axisY) (o.m.colonnes[g.ci].cases || []).forEach((k, j) => { if (k) k.hauteur_mm = Math.round(next[j]); });
@@ -3934,8 +4086,14 @@ function sepDrag(b, o, g) {
   function sepInfo(state) {
     const el = $('#gripInfo'); const c = state.cur || [state.sizes[state.i], state.sizes[state.i + 1]];
     el.hidden = false; el.classList.remove('over');
-    el.textContent = axisY ? `Case du bas ${dim(c[0])} · case du haut ${dim(c[1])}`
-      : `Colonne ${g.ci + 1} ${dim(c[0])} · colonne ${g.ci + 2} ${dim(c[1])}`;
+    el.textContent = (axisY ? `Case du bas ${dim(c[0])} · case du haut ${dim(c[1])}`
+      : `Colonne ${g.ci + 1} ${dim(c[0])} · colonne ${g.ci + 2} ${dim(c[1])}`) + (state.stop ? ' · butée' : '');
+    if (state.stop) {
+      // dire qui bloque : la case qui retrecit est a son minimum, ou celle qui grandit a son maximum
+      const j = state.stop === 'lo' ? state.i : state.i + 1, l = state.lims[j].l;
+      const why = axisY ? (l && (l.hMinWhy || l.hMaxWhy)) : '';
+      if (why) { const sub = document.createElement('small'); sub.textContent = `Pas moins de ${dim(l.hMin)} pour ${why}${l.hMax < Infinity ? `, pas plus de ${dim(l.hMax)}` : ''}.`; el.appendChild(sub); }
+    }
   }
 }
 let gripRaf = 0;
@@ -4371,13 +4529,16 @@ renderZones();
 show(-1);
 /* The build the phone is actually running, printed on the home screen. Three rounds were spent wondering
    whether a change had arrived at all; now the answer is on screen. */
-const BUILD = 'coteo-v21';
+const BUILD = 'coteo-v22';
 (() => { const t = $('#buildTag'); if (t) t.textContent = BUILD; })();
 // the first screen is ready: let the launch mark fade out rather than cut
 requestAnimationFrame(() => requestAnimationFrame(() => {
   const b = $('#boot'); if (!b) return; b.style.opacity = '0'; setTimeout(() => b.remove(), 360);
 }));
-if (new URLSearchParams(location.search).has('debug')) window.COTEO_DEBUG = { E, S, PH, T, setPhoto, zonePose, ACC, renderResult, generate, drawPhotoView, cellOp, renderCell, linesFor, caisFit, caisSys, caissonLines, frontsOf, layoutModule, noticeFor, zonePt, zonesAroundObstacles, makePdf, cutPlans, renderNotice, renderCut, setUnit };
+if (new URLSearchParams(location.search).has('debug')) window.COTEO_DEBUG = { E, S, PH, T, setPhoto, zonePose, ACC, renderResult, generate, drawPhotoView, cellOp, renderCell, linesFor, caisFit, caisSys, caissonLines, frontsOf, layoutModule, noticeFor, zonePt, zonesAroundObstacles, makePdf, cutPlans, renderNotice, renderCut, setUnit,
+  // pour la campagne de tests aleatoires
+  initCustom, elevationSVG, innerPieces, cellRules, cellCtx, FIN, HANDLES, HFIN, FEET, SHEETS, nestPieces, applyObstacleResults, refreshAll, renderList,
+  realRowHeights, realColWidths, gripFit, gripFloor, gripCeil, gripLims, gripSizes, fitSizes, sepTarget, rowLims, colLims, caseLim, renderWarn, overflowNotes, MIN_CASE, MIN_COL, PANEL_MAX, SHAPES, applyShape, zonesFromShape, rectZone, OBS, curItems, currentProp, renderDims, caisState, caisFit, unmark, dim };
 /* Developer hook used to render the preview pictures of the project cards: ?shot=tv */
 (function () {
   const id = new URLSearchParams(location.search).get('shot'); if (!id) return;
