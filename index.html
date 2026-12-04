@@ -155,6 +155,9 @@
     <div class="col">
       <div class="head"><p class="eyebrow">Votre profil</p><h1>Votre façon de bricoler</h1></div>
       <div class="col tight"><p class="sublbl">Style</p><div class="grid2" id="ambiances"></div></div>
+      <div class="col tight bgpick"><p class="sublbl">Budget maximum <span class="opt-tag">facultatif</span></p><div class="chips" id="budgets" role="group" aria-label="Budget maximum"></div>
+        <label class="bgother"><span>Autre montant</span><input type="number" id="budgetVal" inputmode="numeric" min="50" step="10" placeholder="ex. 650" aria-label="Budget maximum en euros"><i>€</i></label>
+        <p class="muted small" id="budgetHint"></p></div>
       <div class="col tight"><p class="sublbl">Fabrication</p><div class="grid3" id="fabs"></div></div>
       <div class="col tight"><p class="sublbl">Votre niveau</p><div class="grid3" id="levels"></div></div>
       <div class="col tight"><p class="sublbl">Vos outils</p><div class="chips" id="tools"></div><p class="muted small">Sans scie, les découpes sont prévues en magasin.</p></div>
@@ -187,6 +190,7 @@
             <div class="variants" id="propTabs" role="group" aria-label="Propositions"></div>
             <div class="col tight">
               <div class="pricerow"><span class="price" id="pPrice"></span><span class="meta"><span id="pTime"></span><span class="pill" id="pDiff"></span></span></div>
+              <div class="budget" id="pBudget" hidden></div>
               <p class="resume" id="pResume"></p>
             </div>
             <div class="dims" id="pDims"></div>
@@ -250,7 +254,7 @@
   <div class="ldbox">
     <svg class="ldmark" width="56" height="56" viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path class="l1" d="M8 44h40"/><path class="l2" d="M12 44V16h32v28"/><path class="l3" d="M12 30h32M28 16v28"/></svg>
     <b>Votre meuble prend forme</b>
-    <ul><li>Lecture des cotes</li><li>Choix des caissons et des panneaux</li><li>Calcul des prix et de la notice</li></ul>
+    <ul><li>Lecture des cotes</li><li>Choix des caissons et des panneaux</li><li id="ldPrice">Calcul des prix et de la notice</li></ul>
   </div>
 </div>
 <nav class="tabbar" id="tabbar" aria-label="Navigation">

@@ -158,3 +158,63 @@ body.arrive #result>*:nth-child(n+5){animation-delay:.5s}
   box-shadow:var(--lq-ink-rim),0 12px 28px rgba(17,54,62,.28);-webkit-backdrop-filter:none;backdrop-filter:none}
 .resumebtn small{opacity:.78}
 .resumebtn:active{transform:scale(.98)}
+
+/* ---------- budget maximum ---------- */
+/* A l'etape du profil : des montants ronds en chiffres de cote, et la case pour le sien. */
+.bgpick .chips .chip{font-family:var(--f-num);font-size:13.5px;letter-spacing:-.2px}
+.bgother{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
+.bgother input{width:10ch;flex:none;font-family:var(--f-num);text-align:right}
+.bgother i{font-style:normal;font-family:var(--f-num);font-weight:600;color:var(--soft-fg)}
+.bgother.on input{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+/* Sur la proposition : une plaque de verre sous le prix, une jauge, et ce qu'on peut y faire. */
+.budget{display:flex;flex-direction:column;gap:12px;padding:14px 16px 15px;border-radius:var(--r-xl);
+  background-image:var(--g-sheen);background-color:var(--g-fill);border:1px solid var(--g-rim);box-shadow:var(--g-edge),var(--g-cast)}
+.budget.none{padding:0;background:none;border:none;box-shadow:none;align-items:flex-start}
+.bgadd{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;color:var(--soft-fg);
+  padding:9px 15px 9px 12px;border-radius:999px;border:1px dashed rgba(17,54,62,.28);background:rgba(255,255,255,.35)}
+.bgadd svg{color:var(--accent)}
+.bgadd:active{transform:scale(.97)}
+.bghead{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px}
+.bglab{display:flex;flex-direction:column;gap:3px;min-width:0}
+.bglab>span:first-child{font-family:var(--f-num);font-size:10.5px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--muted)}
+.bgv{display:flex;align-items:baseline;gap:4px}
+.bglab input{all:unset;box-sizing:content-box;width:4ch;min-width:3ch;font-family:var(--f-num);font-size:21px;font-weight:600;letter-spacing:-.5px;color:var(--fg);
+  border-bottom:1.5px dashed rgba(17,54,62,.3);padding:0 1px 1px;line-height:1.15}
+.bglab input:focus{border-bottom:1.5px solid var(--accent)}
+.bglab input::-webkit-inner-spin-button,.bglab input::-webkit-outer-spin-button,.bgother input::-webkit-inner-spin-button,.bgother input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.bglab i{font-style:normal;font-family:var(--f-num);font-size:16px;font-weight:600;color:var(--soft-fg)}
+.bgstate{font-family:var(--f-num);font-size:12.5px;font-weight:600;padding:6px 11px;border-radius:999px;white-space:nowrap;color:var(--muted);background:rgba(17,54,62,.06);transition:color .3s,background .3s}
+.bgstate.ok{color:var(--good);background:var(--good-soft)}
+.bgstate.over{color:var(--bad);background:var(--bad-soft)}
+.bgx{all:unset;cursor:pointer;width:32px;height:32px;display:grid;place-items:center;border-radius:50%;color:var(--muted)}
+.bgx:active{background:rgba(17,54,62,.08)}
+.bgtrack{position:relative;height:8px;border-radius:4px;background:rgba(17,54,62,.09);overflow:hidden;box-shadow:inset 0 1px 2px rgba(17,54,62,.08)}
+.bgtrack i{position:absolute;top:0;bottom:0;transition:width .65s cubic-bezier(.2,.8,.2,1),left .65s cubic-bezier(.2,.8,.2,1)}
+.bgfill{left:0;border-radius:4px;background:linear-gradient(90deg,#2C6466,#11363E)}
+.budget.isover .bgfill{border-radius:4px 0 0 4px}
+.bgover{background:repeating-linear-gradient(-45deg,#E0533D 0 5px,#F28468 5px 10px)}
+.bgk{margin:0;font-family:var(--f-num);font-size:10.5px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--muted)}
+.bgnote,.bgideas{display:flex;flex-direction:column;gap:9px;border-top:1px solid var(--line);padding-top:12px}
+.bgnote ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}
+.bgnote li{display:grid;grid-template-columns:5.6em minmax(0,1fr);column-gap:10px;row-gap:1px;align-items:baseline;font-size:14px}
+.bgnote li span{color:var(--muted);font-size:12.5px}
+.bgnote li b{font-weight:600;color:var(--fg)}
+.bgnote li small{grid-column:2;color:var(--muted);font-size:12px}
+.bglink{all:unset;cursor:pointer;align-self:flex-start;font-size:13px;font-weight:600;color:var(--accent-hi);text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+.bgdone{margin:0;font-size:13px;line-height:1.45;color:var(--soft-fg)}
+.bgidea{all:unset;cursor:pointer;box-sizing:border-box;display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:16px;
+  background:rgba(255,255,255,.66);border:1px solid var(--g-rim);box-shadow:var(--g-edge),0 4px 14px rgba(17,54,62,.06);transition:transform .18s cubic-bezier(.3,1.6,.5,1)}
+.bgidea span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.bgidea b{font-size:14px;font-weight:600;line-height:1.3}
+.bgidea small{font-size:12px;color:var(--muted)}
+.bgidea em{font-style:normal;font-family:var(--f-num);font-size:15px;font-weight:600;color:var(--good);white-space:nowrap}
+.bgidea.enough{border-color:rgba(31,122,77,.32)}
+.bgidea.enough small{color:var(--good)}
+.bgidea:active{transform:scale(.98)}
+.bgidea:focus-visible,.bgadd:focus-visible,.bgx:focus-visible,.bglink:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* les onglets : un point vert pour ce qui tient, rouge pour ce qui depasse */
+.variants button.fit::after,.variants button.over::after{content:"";position:absolute;top:10px;right:10px;width:6px;height:6px;border-radius:50%}
+.variants button.fit::after{background:#2FA36B;box-shadow:0 0 0 2.5px rgba(47,163,107,.2)}
+.variants button.over::after{background:#E0533D;box-shadow:0 0 0 2.5px rgba(224,83,61,.2)}
+.barprice.over b,.barprice.over span{color:var(--bad)}
+@media (prefers-reduced-motion:reduce){.bgtrack i{transition:none}}

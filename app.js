@@ -194,7 +194,8 @@ const S = {
   level: 'bricoleur', tools: new Set(['Visseuse', 'Perceuse', 'Niveau']), shops: new Set(['IKEA', 'Leroy Merlin', 'Castorama', 'Autoriser le mélange']),
   result: [null, null, null], custom: [null, null, null], active: -1, genZones: null, itemsBy: {}, customBy: {}, ambiance: 'bois', drawMode: false, selCell: null,
   view: '3d', hcat: 'Toutes', stageMode: 'edit',
-  hits: [], keys2d: [], anim2d: false, pane: 'modele', ntab: 'steps', nstep: 0, notice: null, projId: null, projName: '' };
+  hits: [], keys2d: [], anim2d: false, pane: 'modele', ntab: 'steps', nstep: 0, notice: null, projId: null, projName: '',
+  budget: 0, fit: [null, null, null], bgUndo: null };
 
 /* ================= l'unité des cotes =================
    Les cotes du meuble s'affichent en millimètres ou en centimètres, au choix : beaucoup de gens pensent
@@ -1024,6 +1025,7 @@ function renderOptions() {
   optButtons($('#levels'), LEVELS, (id) => S.level === id, (id) => { S.level = id; });
   chipButtons($('#tools'), TOOLS, S.tools);
   chipButtons($('#shops'), SHOPS, S.shops);
+  renderBudgetPick();
   renderItems();
 }
 
@@ -1117,6 +1119,7 @@ $('#nextBtn').onclick = () => {
     /* L'attente devient le spectacle : le meuble calcule se dessine d'abord comme un plan d'architecte,
        trait par trait, cotes comprises — puis le plan s'efface et le meuble se monte en 3D. */
     const ld = $('#loading'), t0 = Date.now(); ld.hidden = false; void ld.offsetWidth; ld.classList.add('run');
+    $('#ldPrice').textContent = S.budget ? `Prix ajustés à votre budget de ${eur(S.budget)}` : 'Calcul des prix et de la notice';
     setTimeout(() => {
       show(4); generate();
       const p = S.result[1] || S.result.find(Boolean), hold = p && !REDUCED() ? blueprint(p) : 0;
@@ -1143,6 +1146,7 @@ function newProject() {
 // a brand-new project: nothing kept from the previous one (photo, zones, objects)
 function startNew(type) {
   S.f35 = 0; S.adj = { x: 0, y: 0, s: 1 }; S.zones = []; S.sel = 0; S.zonesTouched = false; S.itemsBy = {}; S.shape = null; S.fromShape = null; S.customBy = {}; S.aiNotes = []; S.genZones = null; S.active = -1; S.custom = [null, null, null]; E.state = {}; E.framed = false;
+  S.budget = 0; S.fit = [null, null, null]; S.bgUndo = null;
   if (type) S.project = type;
   renderAiNotes(); renderOptions(); setPhoto(examplePhoto(), true); newProject();
 }
@@ -2141,7 +2145,10 @@ function generate() {
     S.result = ENG.design({ project: S.project, items: curItems(), custom: curCustom(), zones: S.genZones, fab: S.fab, level: S.level, tools: [...S.tools], shops: [...S.shops], ambiance: S.ambiance });
     applyObstacleResults(S.result, S.genZones);
     S.result.forEach((_, i) => initCustom(i));
-    S.active = 1; E.revealNext = 1; renderResult();
+    // un budget donne : chaque proposition s'y ajuste, et on ouvre la plus riche qui y tient
+    S.fit = [null, null, null]; S.bgUndo = null;
+    S.active = 1; if (S.budget) { fitAll(); S.active = pickBudgetActive(); }
+    E.revealNext = 1; renderResult();
   } catch (e) {
     if (window.COTEO_DEBUG && e.message !== 'no_zone') console.error('generate', e);
     /* On peut arriver ici sans passer par « Continuer » (les pastilles d'etapes en haut) : on dit alors
@@ -2691,7 +2698,9 @@ function renderTabs() {
   [...tabs.children].forEach((b, i) => {
     const ready = !!S.result[i]; b.disabled = !ready; b.setAttribute('aria-pressed', String(i === S.active));
     b.innerHTML = '<span></span><b></b>'; b.querySelector('span').textContent = VARIANTS[i].nom;
-    b.querySelector('b').textContent = ready ? eur(linesFor(i).reduce((a, l) => a + priceOf(l), 0)) : '—';
+    const t = ready ? totalOf(i) : 0; b.querySelector('b').textContent = ready ? eur(t) : '—';
+    const B = S.budget, over = !!(ready && B && t > B + .01); b.classList.toggle('over', over); b.classList.toggle('fit', !!(ready && B && !over));
+    b.setAttribute('aria-label', `${VARIANTS[i].nom}, ${ready ? eur(t) : 'indisponible'}${ready && B ? (over ? ', au-dessus du budget' : ', dans le budget') : ''}`);
   });
 }
 /* Les cotes de la page : les trois tuiles et le dessin cote. A part, parce qu'on les rejoue pendant qu'on
@@ -2720,6 +2729,7 @@ function liveNumbers() {
     $('#pPrice').textContent = '≈ ' + eur(tot); $('#pPrice2').textContent = '≈ ' + eur(tot);
     const bp = $('#barPrice b'); if (bp) bp.textContent = '≈ ' + eur(tot);
     const tb = $('#propTabs').children[S.active]; if (tb && tb.querySelector('b')) tb.querySelector('b').textContent = eur(tot);
+    renderBudget(tot, true);
   } catch {}
 }
 /* La cote dessinee sur le meuble pendant qu'on tire : une ligne a l'echelle, avec ses deux traits de fin et
@@ -2785,7 +2795,11 @@ function updateBar() {
   if (S.step !== 4 || !currentProp()) return;
   const i = PANES.findIndex((x) => x[0] === S.pane);
   $('#backBtn').hidden = false; $('#backBtn').textContent = '←'; $('#backBtn').setAttribute('aria-label', i > 0 ? 'Retour : ' + PANES[i - 1][1] : 'Retour aux réglages');
-  const bp = $('#barPrice'), pr = currentProp(); bp.hidden = false; bp.querySelector('b').textContent = $('#pPrice').textContent;   // pendant que le prix defile, il suit bp.querySelector('span').textContent = pr ? `${pr.nom} · ${pr.duree || ''}`.replace(/ · $/, '') : '';
+  const bp = $('#barPrice'), pr = currentProp(); bp.hidden = false; bp.querySelector('b').textContent = $('#pPrice').textContent;   // pendant que le prix defile, il suit
+  // sous le prix : la version et sa duree, ou, avec un budget, ce qu'il reste — visible depuis chaque volet
+  const B = S.budget, t = S.priceTarget, over = !!(B && pr && t > B + .01);
+  bp.querySelector('span').textContent = !pr ? '' : B && t != null ? (over ? `${eur(Math.ceil(t - B))} de trop` : `${eur(Math.floor(B - t))} de marge`) : `${pr.nom} · ${pr.duree || ''}`.replace(/ · $/, '');
+  bp.classList.toggle('over', over);
   $('#nextBtn').textContent = i < PANES.length - 1 ? PANES[i + 1][1] + ' →' : 'Enregistrer';
 }
 function goPane(id, dir) {
@@ -2849,7 +2863,7 @@ function renderList() {
     : got === want.length ? ''
     : !got ? `Pas de fiche produit pour le moment : chez ${shops.join(' et ')}, la lecture automatique n’a rien trouvé qui corresponde à ces lignes. Les dessins remplacent les photos, et chaque lien ouvre la recherche sur le site — jamais un autre produit.`
     : `${got} fiche${got > 1 ? 's' : ''} produit sur ${want.length} · pour les autres, rien ne correspondait assez chez ${shops.join(' et ')} : le lien ouvre la recherche plutôt qu’un article à côté.`;
-  $('#pTotal').textContent = eur(tot); priceTo(tot); updateBar();
+  $('#pTotal').textContent = eur(tot); priceTo(tot); renderBudget(tot); updateBar();
 }
 /* Le prix ne saute pas, il defile : chaque modification fait tourner les chiffres jusqu'au nouveau total,
    comme sur les configurateurs ou le prix repond au doigt. A la premiere proposition, il part de zero et
@@ -2872,6 +2886,250 @@ function priceTo(tot) {
   };
   priceAnim = requestAnimationFrame(tick);
 }
+/* ================= budget maximum ================= */
+/* Un budget, quand on en donne un, est une contrainte et non un filtre : on ne cache pas les propositions
+   qui depassent, on les fait tenir. On rabote d'abord ce qui se voit le moins — la quincaillerie, puis un
+   bois pour un bois moins cher, une couleur en dernier — et on dit en clair ce qui a change, avec de quoi
+   le defaire. Ce qui depasse encore, on le dit aussi, avec des pistes chiffrees au centime pres : chacune
+   est calculee pour de vrai, liste de courses et calepinage compris, jamais estimee. */
+const BUDGETS = [300, 500, 800, 1200, 2000];
+const totalOf = (i) => linesFor(i).reduce((a, l) => a + priceOf(l), 0);
+// [choix, combien il se voit sur le meuble, la liste ou il est pris]
+const LEVERS = [['poignee', 1, HANDLES], ['pieds', 1, FEET], ['structure', 2.2, FIN], ['plateau', 2.4, FIN], ['facades', 2.6, FIN]];
+const LEVER_LAB = { poignee: 'Poignées', pieds: 'Pieds', structure: 'Caisson', plateau: 'Plateau', facades: 'Façades' };
+const leverName = (k, id) => (k === 'poignee' ? handleById(id) : k === 'pieds' ? feetById(id) : finById(id)).nom;
+// les remplaçants d'un choix, et ce que le changement se voit : la meme famille d'abord, une autre ensuite.
+// Pour les panneaux, reprendre une finition deja presente sur le meuble se voit peu, et coute souvent moins :
+// un seul pot de peinture, des pieces qui se partagent les memes panneaux.
+function leverCands(k, cur, cu0) {
+  if (k === 'poignee') {
+    const same = { Barres: ['barre_fine', 'tbar'], Boutons: ['bouton_rond'], 'Coquilles et anneaux': ['coquille'], 'Intégrées': ['cuvette', 'prise_main'] }[handleById(cur).cat] || [];
+    return [...same.map((id) => [id, .4]), ['bouton_rond', .8], ['prise_main', 1.2]];
+  }
+  if (k === 'pieds') {
+    const f = feetById(cur), same = f.hidden ? ['socle', 'plinthe'] : f.mat === 'wood' ? ['carre_bois'] : ['metal_noir', 'roulettes'];
+    return [...same.map((id) => [id, .4]), ['carre_bois', .8], ['socle', 1.1]];
+  }
+  const wood = !!finById(cur).wood, out = [];
+  ['structure', 'facades', 'plateau'].forEach((o) => { if (o !== k && cu0 && cu0[o] !== cur) out.push([cu0[o], .9]); });
+  ['pin', 'bouleau'].forEach((id) => out.push([id, wood ? 1 : 2]));
+  out.push(['blanc', wood ? 2.4 : 1.6]);
+  return out;
+}
+/* Les finitions les moins visibles qui font tenir la proposition i dans B. Chaque changement seul est
+   chiffre ; les combinaisons sont rangees de la moins visible a la plus visible, et la premiere dont le
+   vrai prix tient gagne (deux choix qui partagent un panneau ne s'additionnent pas tout a fait). Si rien
+   ne tient, on garde ce qui s'en approche le plus, pour pouvoir le dire. */
+const FITC = new Map();
+function fitCustom(i, B) {
+  const cu0 = { ...S.custom[i] }, t0 = totalOf(i);
+  const key = `${i}|${B}|${JSON.stringify(cu0)}|${t0.toFixed(2)}`; if (FITC.has(key)) return FITC.get(key);
+  const res = { t0, total: t0, to: cu0, changes: [], cost: 0, ok: t0 <= B + .01 };
+  // chaque configuration n'est chiffree qu'une fois, et la recherche s'arrete a temps sur un gros meuble :
+  // mieux vaut un ajustement un peu moins fin qu'un telephone fige
+  const memo = new Map(), until = performance.now() + 900;
+  const price = () => { const k = JSON.stringify(S.custom[i]); if (!memo.has(k)) memo.set(k, totalOf(i)); return memo.get(k); };
+  const late = () => performance.now() > until;
+  if (!res.ok) try {
+    const opts = LEVERS.map(([k, w, list]) => {
+      const seen = new Map();
+      leverCands(k, cu0[k], cu0).forEach(([id, d]) => { if (id !== cu0[k] && list.some((x) => x.id === id) && !(seen.get(id) <= d)) seen.set(id, d); });
+      const o = [{ id: cu0[k], save: 0, cost: 0 }];
+      // meme un choix qui ne rapporte rien seul reste candidat : avec un autre, il peut partager un panneau
+      seen.forEach((d, id) => { S.custom[i] = { ...cu0, [k]: id }; o.push({ id, save: t0 - price(), cost: w * d }); });
+      return { k, o };
+    });
+    let combos = [{ pick: [], save: 0, cost: 0 }];
+    opts.forEach(({ k, o }) => { combos = combos.flatMap((c) => o.map((x) => ({ pick: x.cost ? [...c.pick, [k, x.id]] : c.pick, save: c.save + x.save, cost: c.cost + x.cost }))); });
+    const tryC = (c) => { S.custom[i] = { ...cu0 }; c.pick.forEach(([k, id]) => { S.custom[i][k] = id; }); return price(); };
+    const costOf = (k, id) => { if (id === cu0[k]) return 0; const L = opts.find((x) => x.k === k), o = L && L.o.find((x) => x.id === id); return o ? o.cost : 2 * ((LEVERS.find((x) => x[0] === k) || [0, 1])[1]); };
+    const toPick = (m) => Object.keys(m).filter((k) => m[k] !== cu0[k]).map((k) => [k, m[k]]);
+    let hit = null;
+    for (const c of combos.filter((c) => c.pick.length && c.save >= (t0 - B) * .7).sort((a, b) => a.cost - b.cost || b.save - a.save).slice(0, 60)) {
+      const t = tryC(c); if (t <= B + .01) { hit = { c, t }; break; }
+      if (late()) break;
+    }
+    if (!hit) {
+      /* Tout ce qu'on peut raboter, puis on le corrige choix par choix : deux finitions qui se partagent un
+         panneau ou un pot font mieux que la somme de leurs economies. Si ca tient, on rend un a un les choix
+         les plus visibles, tant que ca tient encore. */
+      const cur = {}; opts.forEach(({ k }) => { cur[k] = cu0[k]; });
+      combos.reduce((a, c) => (c.save > a.save ? c : a), combos[0]).pick.forEach(([k, id]) => { cur[k] = id; });
+      let t = tryC({ pick: toPick(cur) });
+      for (let pass = 0; pass < 2 && !(pass && late()); pass++) {
+        let better = false;
+        opts.forEach(({ k, o }) => o.forEach((x) => { if (x.id === cur[k]) return; const tt = tryC({ pick: toPick({ ...cur, [k]: x.id }) }); if (tt < t - .01) { cur[k] = x.id; t = tt; better = true; } }));
+        // et une seule finition pour tous les panneaux : un seul pot, des panneaux partages
+        const PAN = ['structure', 'facades', 'plateau'], ids = new Set(opts.filter((x) => PAN.includes(x.k)).flatMap((x) => x.o.map((y) => y.id)));
+        ids.forEach((id) => { if (PAN.every((k) => cur[k] === id)) return; const m = { ...cur }; PAN.forEach((k) => { m[k] = id; }); const tt = tryC({ pick: toPick(m) }); if (tt < t - .01) { Object.assign(cur, m); t = tt; better = true; } });
+        if (!better) break;
+      }
+      hit = { c: { pick: toPick(cur) }, t, over: t > B + .01 };
+    }
+    // ce qui tient : on rend un a un les choix les plus visibles, tant que ca tient encore
+    if (!hit.over) {
+      const cur = { ...cu0 }; hit.c.pick.forEach(([k, id]) => { cur[k] = id; });
+      toPick(cur).sort((a, b) => costOf(b[0], b[1]) - costOf(a[0], a[1])).forEach(([k]) => {
+        const tt = tryC({ pick: toPick({ ...cur, [k]: cu0[k] }) }); if (tt <= B + .01) { cur[k] = cu0[k]; hit.t = tt; }
+      });
+      hit.c = { pick: toPick(cur) };
+    }
+    hit.c.cost = hit.c.pick.reduce((a, [k, id]) => a + costOf(k, id), 0);
+    if (hit.t < t0 - .5) {
+      res.total = hit.t; res.ok = hit.t <= B + .01; res.cost = hit.c.cost;
+      res.to = { ...cu0 }; hit.c.pick.forEach(([k, id]) => { res.to[k] = id; });
+      res.changes = hit.c.pick.map(([k, id]) => ({ k, from: cu0[k], to: id }));
+    }
+  } finally { S.custom[i] = cu0; }
+  if (FITC.size > 80) FITC.clear(); FITC.set(key, res);
+  return res;
+}
+// ce qui, de l'ajustement fait pour le budget, est encore sur le meuble (on a pu retoucher a la main depuis)
+const inEffect = (i) => { const f = S.fit && S.fit[i], cu = S.custom[i]; return f && cu ? f.changes.filter((c) => cu[c.k] === c.to) : []; };
+function applyFit(i, r) {
+  const prev = inEffect(i), ch = r.changes.map((c) => { const o = prev.find((x) => x.k === c.k); return o ? { ...c, from: o.from } : c; });
+  prev.forEach((o) => { if (!ch.some((c) => c.k === o.k)) ch.push(o); });
+  S.custom[i] = { ...r.to }; S.fit[i] = { changes: ch, cost: ((S.fit[i] && S.fit[i].cost) || 0) + r.cost };
+}
+// toutes les propositions repartent de leurs finitions d'origine, puis s'ajustent au budget s'il y en a un
+function fitAll() {
+  [0, 1, 2].forEach((i) => {
+    const cu = S.custom[i]; if (!S.result[i] || !cu) { S.fit[i] = null; return; }
+    inEffect(i).forEach((c) => { cu[c.k] = c.from; }); S.fit[i] = null;
+    if (!S.budget) return;
+    const r = fitCustom(i, S.budget); if (r.ok && r.changes.length) applyFit(i, r);
+  });
+}
+/* Laquelle ouvrir : la plus riche qui tient, mais une Optimale dont on a du retirer le chene vaut moins
+   qu'une Equilibree intacte. Si aucune ne tient, la moins chere, et le bandeau dit de combien elle depasse. */
+function pickBudgetActive() {
+  const B = S.budget, all = [0, 1, 2].filter((i) => S.result[i]).map((i) => ({ i, t: totalOf(i), cost: S.fit[i] ? S.fit[i].cost : 0 }));
+  if (!all.length) return -1;
+  const fit = all.filter((x) => x.t <= B + .01);
+  if (!fit.length) return all.reduce((a, x) => (x.t < a.t ? x : a)).i;
+  return fit.reduce((a, x) => (x.i - .6 * x.cost > a.i - .6 * a.cost ? x : a)).i;
+}
+/* Les pistes qui touchent au meuble lui-meme : des niches ouvertes a la place des tiroirs, ou des portes.
+   Rien n'est applique sans un geste ; le chiffre affiche est le vrai prix de la proposition modifiee. */
+const DOORS = ['porte', 'abattant', 'coulissant', 'rainure'];
+function planIdea(p, kind) {
+  if (!p || !Array.isArray(p.modules)) return null;
+  const q = JSON.parse(JSON.stringify(p)); let n = 0;
+  q.modules.forEach((m) => (m.colonnes || []).forEach((c) => (c.cases || []).forEach((k) => {
+    (Array.isArray(k.parts) && k.parts.length > 1 ? k.parts : [k]).forEach((o) => {
+      if (kind === 'tiroir' && o.type === 'tiroir') { o.type = 'ouvert'; if (o.contenu === 'tiroir') o.contenu = ''; n++; }
+      if (kind === 'porte' && DOORS.includes(o.type)) { o.type = 'ouvert'; delete o.battants; delete o.charnieres; n++; }
+    });
+    if (kind === 'tiroir' && k.inner && num(k.inner.drawers) > 0) { n += num(k.inner.drawers); k.inner.drawers = 0; if (!num(k.inner.shelves)) delete k.inner; }
+  })));
+  q.edited = true;
+  return n ? { q, n } : null;
+}
+function ideaSave(i, q) {
+  const p0 = S.result[i], base = JSON.parse(JSON.stringify(p0)); base.edited = true;
+  try { S.result[i] = base; const a = totalOf(i); S.result[i] = q; return a - totalOf(i); } catch { return 0; } finally { S.result[i] = p0; }
+}
+const BG_PLUS = 'M24 11v26M11 24h26';
+const bgW = (v) => `${Math.max(3, String(v || '').length) + .6}ch`;   // le champ a la largeur de son montant : le « € » le suit
+function renderBudget(tot, light) {
+  const box = $('#pBudget'), i = S.active, p = currentProp(); if (!box) return;
+  if (!p || !S.custom[i]) { box.hidden = true; return; }
+  box.hidden = false; const B = S.budget;
+  if (!B && !S.bgEdit) {
+    box.className = 'budget none';
+    box.innerHTML = `<button type="button" class="bgadd" data-bg="edit">${ICON(BG_PLUS, 16)}<span>Fixer un budget maximum</span></button>`;
+    return;
+  }
+  if (tot == null) tot = totalOf(i);
+  // pendant qu'on tape le montant, ou pendant un geste sur le meuble, on ne touche qu'aux chiffres
+  if (document.activeElement && document.activeElement.id === 'bgIn') light = true;
+  const over = B ? tot - B : 0, isOver = !!(B && over > .01), scale = Math.max(B, tot) || 1;
+  const fill = B ? (isOver ? B / scale : tot / B) : 0;
+  const state = !B ? ['', 'Saisissez un montant'] : isOver ? ['over', `dépasse de ${eur(Math.ceil(over))}`] : ['ok', `reste ${eur(Math.floor(B - tot))}`];
+  const track = `<i class="bgfill" style="width:${(fill * 100).toFixed(2)}%"></i><i class="bgover" style="left:${(fill * 100).toFixed(2)}%;width:${isOver ? ((1 - fill) * 100).toFixed(2) : 0}%"></i>`;
+  if (light && box.querySelector('.bgtrack')) {
+    box.querySelector('.bgtrack').innerHTML = track; const st = box.querySelector('.bgstate'); st.className = 'bgstate ' + state[0]; st.textContent = state[1];
+    box.classList.toggle('isover', isOver); return;
+  }
+  box.className = 'budget' + (isOver ? ' isover' : '');
+  const out = [`<div class="bghead"><label class="bglab"><span>Budget max</span><span class="bgv"><input id="bgIn" type="number" inputmode="numeric" min="50" step="10" value="${B || ''}" placeholder="—" aria-label="Budget maximum en euros" style="width:${bgW(B)}"><i>€</i></span></label>`,
+    `<span class="bgstate ${state[0]}">${escH(state[1])}</span><button type="button" class="bgx" data-bg="clear" aria-label="Retirer le budget">${ICON('M14 14l20 20M34 14L14 34', 14)}</button></div>`,
+    `<div class="bgtrack" role="img" aria-label="${escH(B ? `${eur(tot)} sur un budget de ${eur(B)}` : 'Pas encore de budget')}">${track}</div>`];
+  const eff = inEffect(i);
+  if (eff.length) {
+    let extra = 0; const cu = S.custom[i];
+    try { S.custom[i] = { ...cu }; eff.forEach((c) => { S.custom[i][c.k] = c.from; }); extra = totalOf(i) - tot; } finally { S.custom[i] = cu; }
+    out.push(`<div class="bgnote"><p class="bgk">${isOver ? 'Ajusté pour s’en rapprocher' : 'Ajusté pour tenir dans le budget'}</p><ul>${eff.map((c) => `<li><span>${LEVER_LAB[c.k]}</span><b>${escH(leverName(c.k, c.to))}</b><small>au lieu de ${escH(leverName(c.k, c.from).toLowerCase())}</small></li>`).join('')}</ul>`
+      + `<button type="button" class="bglink" data-bg="undo">Rétablir l’original${extra > .5 ? ` · +${eur(Math.round(extra))}` : ''}</button></div>`);
+  }
+  if (S.bgUndo && S.bgUndo.i === i) out.push(`<p class="bgdone">${escH(S.bgUndo.msg)} <button type="button" class="bglink" data-bg="planundo">Annuler</button></p>`);
+  if (isOver) {
+    const ideas = [];
+    const r = fitCustom(i, B);
+    if (r.changes.length && r.total < tot - .5) ideas.push({ act: 'fin', lab: r.ok ? 'Des finitions plus simples' : 'Les finitions les plus simples', sub: r.changes.map((c) => LEVER_LAB[c.k].toLowerCase()).join(', '), save: tot - r.total });
+    [['tiroir', (n) => n > 1 ? `Niches ouvertes au lieu des ${n} tiroirs` : 'Une niche ouverte au lieu du tiroir', 'plus de coulisses ni de façades'],
+     ['porte', (n) => n > 1 ? `Niches ouvertes au lieu des ${n} portes` : 'Une niche ouverte au lieu de la porte', 'plus de charnières ni de façades']].forEach(([kind, lab, sub]) => {
+      const x = planIdea(p, kind); if (!x) return; const save = ideaSave(i, x.q);
+      if (save > 1) ideas.push({ act: 'plan:' + kind, lab: lab(x.n), sub, save });
+    });
+    ideas.sort((a, b) => b.save - a.save);
+    [0, 1, 2].forEach((j) => { if (j === i || !S.result[j] || !S.custom[j]) return; const t = totalOf(j); if (t <= B + .01) ideas.push({ act: 'var:' + j, lab: `Passer à « ${VARIANTS[j].nom} »`, sub: 'elle tient dans le budget', price: t }); });
+    out.push(ideas.length
+      ? `<div class="bgideas"><p class="bgk">Pour gagner ${eur(Math.ceil(over))}</p>${ideas.map((x) => {
+        const enough = x.price != null || x.save >= over - .01;
+        return `<button type="button" class="bgidea${enough ? ' enough' : ''}" data-bg="${x.act}"><span><b>${escH(x.lab)}</b><small>${escH(x.sub)}${enough && x.price == null ? ' · suffit' : ''}</small></span><em>${x.price != null ? eur(x.price) : '−' + eur(Math.round(x.save))}</em></button>`;
+      }).join('')}</div>`
+      : `<p class="bgdone">Plus rien à raboter sans changer les dimensions. <button type="button" class="bglink" data-bg="cotes">Revoir les cotes</button></p>`);
+  }
+  box.innerHTML = out.join('');
+}
+function setBudget(v) {
+  v = Math.round(num(v)); S.budget = v >= 50 ? Math.min(v, 1e6) : 0; S.bgEdit = false;
+  const had = inEffect(S.active).length;
+  fitAll(); renderBudgetPick(); refreshAll(); refreshView(); renderTabs();
+  if (inEffect(S.active).length && !had) toast('Finitions ajustées pour tenir dans le budget');
+}
+function afterBudget() { refreshAll(); refreshView(); renderTabs(); }
+$('#pBudget').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-bg]'); if (!b) return; const i = S.active, act = b.dataset.bg, p = currentProp(); if (!p) return;
+  if (act === 'edit') { S.bgEdit = true; renderBudget(); const inp = $('#bgIn'); if (inp) inp.focus(); return; }
+  if (act === 'clear') { setBudget(0); return; }
+  if (act === 'undo') { inEffect(i).forEach((c) => { S.custom[i][c.k] = c.from; }); S.fit[i] = null; afterBudget(); return; }
+  if (act === 'fin') { const r = fitCustom(i, S.budget); if (r.changes.length) { applyFit(i, r); afterBudget(); tap(10); } return; }
+  if (act.startsWith('plan:')) {
+    const kind = act.slice(5), x = planIdea(p, kind); if (!x) return;
+    S.bgUndo = { i, p: JSON.parse(JSON.stringify(p)), msg: x.n > 1 ? `${x.n} ${kind === 'tiroir' ? 'tiroirs remplacés' : 'portes remplacées'} par des niches ouvertes.` : `${kind === 'tiroir' ? 'Le tiroir est remplacé' : 'La porte est remplacée'} par une niche ouverte.` };
+    S.result[i] = x.q; E.state = {}; S.selCell = null; $('#cellSheet').hidden = true; tap(12);
+    try { localStorage.setItem('snug.edited', '1'); } catch {}
+    renderResult(); return;
+  }
+  if (act === 'planundo') { if (S.bgUndo && S.bgUndo.i === i) { S.result[i] = S.bgUndo.p; S.bgUndo = null; E.state = {}; S.selCell = null; $('#cellSheet').hidden = true; renderResult(); } return; }
+  if (act.startsWith('var:')) { const tb = $('#propTabs').children[+act.slice(4)]; if (tb) tb.click(); return; }
+  if (act === 'cotes') show(1);
+});
+$('#pBudget').addEventListener('change', (e) => { if (e.target.id === 'bgIn') setBudget(e.target.value); });
+$('#pBudget').addEventListener('input', (e) => { if (e.target.id === 'bgIn') e.target.style.width = bgW(e.target.value); });
+$('#pBudget').addEventListener('keydown', (e) => { if (e.target.id === 'bgIn' && e.key === 'Enter') e.target.blur(); });
+$('#pBudget').addEventListener('focusout', (e) => { if (e.target.id === 'bgIn' && S.bgEdit && !S.budget) setTimeout(() => { if (S.bgEdit && !S.budget && document.activeElement?.id !== 'bgIn') { S.bgEdit = false; renderBudget(); } }, 0); });
+/* A l'etape du profil : quelques montants ronds, et la case pour le sien. */
+function renderBudgetPick() {
+  const el = $('#budgets'); if (!el) return; el.innerHTML = '';
+  [[0, 'Sans limite'], ...BUDGETS.map((v) => [v, eur(v)])].forEach(([v, lab]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = lab; b.dataset.v = v;
+    b.onclick = () => { S.budget = v; $('#budgetVal').value = ''; syncBudgetPick(); }; el.appendChild(b);
+  });
+  const inp = $('#budgetVal'); if (document.activeElement !== inp) inp.value = S.budget && !BUDGETS.includes(S.budget) ? S.budget : '';
+  syncBudgetPick();
+}
+function syncBudgetPick() {
+  [...$('#budgets').children].forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.v === S.budget)));
+  $('#budgetVal').closest('.bgother').classList.toggle('on', !!S.budget && !BUDGETS.includes(S.budget));
+  $('#budgetHint').textContent = S.budget
+    ? `Les trois propositions s’ajustent pour tenir dans ${eur(S.budget)} : finitions et quincaillerie d’abord. Ce qui dépasse encore, on vous le dit, avec de quoi gagner la différence.`
+    : 'Sans limite, les trois propositions vont de la plus simple à la plus soignée.';
+}
+$('#budgetVal').addEventListener('input', (e) => { const v = Math.round(num(e.target.value)); S.budget = v >= 50 ? Math.min(v, 1e6) : 0; syncBudgetPick(); });
+
 /* Real products for the list (photo, name, price, direct page), found by api/products and kept in this browser. */
 const PKEY = 'snug.products.v2'; let PROD = {}; try { PROD = JSON.parse(localStorage.getItem(PKEY) || '{}') || {}; } catch { PROD = {}; }
 const SHOP_NAMES = { ikea: 'IKEA', castorama: 'Castorama', 'leroy merlin': 'Leroy Merlin', 'brico depot': 'Brico Dépôt' };
@@ -4683,7 +4941,7 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = fal
 function snapshot() {
   return { id: S.projId, name: S.projName, savedAt: Date.now(), step: S.step, project: S.project, fab: S.fab, itemsBy: S.itemsBy, customBy: S.customBy, ambiance: S.ambiance,
     zones: S.zones.map(({ _pp, _pk, _dh, ...zz }) => zz), f35: S.f35 || 0, adj: S.adj || null, level: S.level, tools: [...S.tools], shops: [...S.shops], example: S.example, photo: S.example ? null : (S.photoData || (S.photo && photoDataOf(S.photo))),
-    result: S.result, custom: S.custom, active: S.active, genZones: S.genZones, view: S.view };
+    result: S.result, custom: S.custom, active: S.active, genZones: S.genZones, view: S.view, budget: S.budget || 0, fit: S.fit };
 }
 function saveProject(name) {
   S.projName = name || `${projectName()} du ${new Date().toLocaleDateString('fr-FR')}`; if (!S.projId) S.projId = 'p' + Date.now().toString(36);
@@ -4708,6 +4966,8 @@ function loadProject(pj) {
   S.itemsBy = pj.itemsBy && typeof pj.itemsBy === 'object' ? pj.itemsBy : {}; S.customBy = pj.customBy && typeof pj.customBy === 'object' ? pj.customBy : {}; S.ambiance = pj.ambiance || 'bois';
   S.result = Array.isArray(pj.result) ? pj.result : [null, null, null]; S.custom = Array.isArray(pj.custom) ? pj.custom : [null, null, null];
   S.active = S.result[pj.active] ? pj.active : S.result.findIndex(Boolean); S.genZones = pj.genZones || null; S.view = pj.view || '3d';
+  S.budget = Math.max(0, Math.round(num(pj.budget))) || 0; S.bgUndo = null;
+  S.fit = [0, 1, 2].map((i) => { const f = Array.isArray(pj.fit) ? pj.fit[i] : null; return f && Array.isArray(f.changes) ? f : null; });
   S.custom = S.custom.map((c, i) => (S.result[i] && !c) ? (initCustom(i), S.custom[i]) : c);
   S.custom.forEach((c) => { if (c && !c.pieds) c.pieds = 'carre_bois'; });
   E.state = {}; E.framed = false; S.nstep = 0;
@@ -4743,7 +5003,7 @@ renderZones();
 show(-1);
 /* The build the phone is actually running, printed on the home screen. Three rounds were spent wondering
    whether a change had arrived at all; now the answer is on screen. */
-const BUILD = 'coteo-v24';
+const BUILD = 'coteo-v25';
 (() => { const t = $('#buildTag'); if (t) t.textContent = BUILD; })();
 // the first screen is ready: let the launch mark fade out rather than cut
 requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -4752,7 +5012,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
 if (new URLSearchParams(location.search).has('debug')) window.COTEO_DEBUG = { E, S, PH, T, setPhoto, zonePose, ACC, renderResult, generate, drawPhotoView, cellOp, renderCell, linesFor, caisFit, caisSys, caissonLines, frontsOf, layoutModule, noticeFor, zonePt, zonesAroundObstacles, makePdf, cutPlans, renderNotice, renderCut, setUnit,
   // pour la campagne de tests aleatoires
   initCustom, elevationSVG, innerPieces, cellRules, cellCtx, FIN, HANDLES, HFIN, FEET, SHEETS, nestPieces, applyObstacleResults, refreshAll, renderList,
-  realRowHeights, realColWidths, gripFit, gripFloor, gripCeil, gripLims, gripSizes, fitSizes, sepTarget, rowLims, colLims, caseLim, renderWarn, overflowNotes, MIN_CASE, MIN_COL, PANEL_MAX, heroCotes, SHAPES, applyShape, zonesFromShape, rectZone, OBS, curItems, currentProp, renderDims, caisState, caisFit, unmark, dim };
+  realRowHeights, realColWidths, gripFit, gripFloor, gripCeil, gripLims, gripSizes, fitSizes, sepTarget, rowLims, colLims, caseLim, renderWarn, overflowNotes, MIN_CASE, MIN_COL, PANEL_MAX, heroCotes, fitCustom, fitAll, pickBudgetActive, renderBudget, totalOf, planIdea, SHAPES, applyShape, zonesFromShape, rectZone, OBS, curItems, currentProp, renderDims, caisState, caisFit, unmark, dim };
 /* Developer hook used to render the preview pictures of the project cards: ?shot=tv */
 (function () {
   const id = new URLSearchParams(location.search).get('shot'); if (!id) return;
