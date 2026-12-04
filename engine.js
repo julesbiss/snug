@@ -748,7 +748,19 @@ function detailsFor(ctx, m) {
 /* ---------- entry point ---------- */
 function design(input) {
   const project = ITEMS[input.project] ? input.project : 'autre';
-  const items = { ...defaults(project), ...(input.items || {}) };
+  /* Les quantites arrivent de partout : les boutons + et −, mais aussi l'assistant (« deux et demi »,
+     « 3 » en texte) et des projets enregistres par d'anciennes versions. On les remet d'aplomb ici, une
+     fois : un entier entre 0 et le maximum, un choix parmi ceux proposes, une cote positive. Une quantite
+     negative faisait planter le dressing. */
+  const raw = { ...defaults(project), ...(input.items && typeof input.items === 'object' ? input.items : {}) }, items = { ...raw };
+  itemsOf(project).forEach((it) => {
+    const v = raw[it.id], d = defaults(project)[it.id];
+    if (it.kind === 'choice') items[it.id] = it.options.some((o) => o[0] === v) ? v : d;
+    else if (it.kind === 'number') items[it.id] = num(v) > 0 ? num(v) : d;
+    else if (it.kind === 'flag') items[it.id] = num(v) > 0 || v === true ? 1 : 0;
+    else items[it.id] = clamp(Math.round(num(v)), 0, it.max || 20);
+  });
+  if (raw.marches != null) items.marches = clamp(Math.round(num(raw.marches)), 0, 6);
   const shopsIn = new Set((input.shops || []).filter((s) => s !== 'Autoriser le mélange'));
   const mix = (input.shops || []).includes('Autoriser le mélange') || !input.shops;
   // Castorama answers when the app looks up a product, so its lines carry a photo, a name and a direct link;

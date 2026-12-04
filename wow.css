@@ -1,0 +1,146 @@
+/* =====================================================================================================
+   L'EFFET WAHOU
+   Trois moments que l'on retient d'une appli : quand elle reflechit, quand elle montre le resultat, et
+   comment elle passe d'un ecran a l'autre. Ici : un plan d'architecte qui se trace pendant le calcul, un
+   meuble qui se monte sous les yeux, des ecrans qui glissent l'un dans l'autre. Inspire des pages produit
+   d'Apple (les objets qui s'assemblent), du verre liquide d'iOS, et des configurateurs comme Tylko, ou le
+   prix et le meuble repondent au doigt.
+   ===================================================================================================== */
+
+/* ---------- l'attente : un plan d'architecte qui se trace ---------- */
+.loading{background:radial-gradient(130% 90% at 50% 8%,#1F5B66 0%,#123A43 48%,#0A2228 100%);color:#EAF4F3;
+  transition:opacity .45s ease,transform .5s cubic-bezier(.2,.7,.2,1),filter .45s ease;overflow:hidden}
+.loading .ldgrid{position:absolute;inset:-2px;pointer-events:none;
+  background-image:linear-gradient(rgba(255,255,255,.075) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.075) 1px,transparent 1px),
+    linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px);
+  background-size:96px 96px,96px 96px,16px 16px,16px 16px;background-position:center;
+  -webkit-mask-image:radial-gradient(85% 65% at 50% 42%,#000 35%,transparent 100%);mask-image:radial-gradient(85% 65% at 50% 42%,#000 35%,transparent 100%);
+  animation:ldgrid 1.2s ease both}
+@keyframes ldgrid{from{opacity:0;transform:scale(1.08)}to{opacity:1;transform:none}}
+.loading::after{content:"";position:absolute;left:-30%;right:-30%;top:0;height:42%;pointer-events:none;
+  background:linear-gradient(180deg,rgba(127,211,203,0),rgba(127,211,203,.10) 70%,rgba(127,211,203,0));animation:ldscan 2.2s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes ldscan{from{transform:translateY(-100%)}to{transform:translateY(260%)}}
+.loading .ldbox{position:absolute;left:24px;right:24px;bottom:calc(46px + env(safe-area-inset-bottom,0px));z-index:2;gap:12px}
+.loading .ldbox b{color:#fff;font-size:22px;letter-spacing:-.5px}
+.loading .ldmark{display:none}
+.loading .ldbox li{color:rgba(234,244,243,.72);opacity:.3}
+.loading .ldbox li::before{border-color:rgba(234,244,243,.35)}
+.loading.run li{animation:ldli2 .3s ease forwards}
+.loading.run li::before{animation:lddot2 .3s ease forwards;animation-delay:inherit}
+@keyframes ldli2{to{opacity:1;color:#fff}}
+@keyframes lddot2{to{background:#FF7436;border-color:#FF7436;box-shadow:0 0 0 4px rgba(255,116,54,.22)}}
+.ldBlue{position:absolute;left:7%;right:7%;top:calc(env(safe-area-inset-top,0px) + 10%);bottom:calc(env(safe-area-inset-bottom,0px) + 230px);display:grid;place-items:center;z-index:1}
+.ldBlue svg{width:100%;height:auto;max-height:100%;overflow:visible;filter:drop-shadow(0 0 14px rgba(127,211,203,.25))}
+.ldBlue .elev line,.ldBlue .elev rect{vector-effect:none;stroke:#EAF6F4;stroke-width:2.6;fill:none;stroke-linecap:round;
+  stroke-dasharray:3200;stroke-dashoffset:3200;animation:bpdraw .85s cubic-bezier(.65,0,.25,1) forwards}
+.ldBlue .elev rect.body{stroke-width:3.4}
+.ldBlue .elev rect.board{fill:rgba(234,246,244,.07)}
+.ldBlue .elev rect.face,.ldBlue .elev line.thin{stroke:rgba(234,246,244,.5);stroke-width:1.8}
+.ldBlue .elev line.open{stroke:#7FD3CB;stroke-width:1.8;opacity:.85}
+.ldBlue .elev line.dim{stroke:#FF8F57;stroke-width:2}
+.ldBlue .elev text{fill:#FFB48A;opacity:0;animation:bpfig .45s ease forwards}
+@keyframes bpdraw{to{stroke-dashoffset:0}}
+@keyframes bpfig{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.loading.out{opacity:0;transform:scale(1.07);filter:blur(12px)}
+
+/* ---------- le meuble se monte : les reperes attendent qu'il soit pose ---------- */
+body.revealing .spots,body.revealing .grips,body.revealing .stagehint,body.revealing .cotes3d{opacity:0 !important;pointer-events:none !important}
+.spots,.grips{transition:opacity .35s ease .1s}
+
+/* ---------- les ecrans glissent l'un dans l'autre ---------- */
+/* un nom par element, et un seul element par nom : deux « top » annulaient toute la transition */
+header.top{view-transition-name:topbar}
+div.bar{view-transition-name:actionbar}
+#tabbar{view-transition-name:tabbar}
+nav.steps{view-transition-name:stepsbar}
+::view-transition-old(root){animation:vtOut .34s cubic-bezier(.4,0,.2,1) both}
+::view-transition-new(root){animation:vtIn .44s cubic-bezier(.2,.8,.2,1) both}
+html.vt-back::view-transition-old(root){animation-name:vtOutB}
+html.vt-back::view-transition-new(root){animation-name:vtInB}
+::view-transition-group(topbar),::view-transition-group(actionbar),::view-transition-group(tabbar),::view-transition-group(stepsbar){animation-duration:.34s}
+@keyframes vtOut{to{opacity:0;transform:translateX(-7%) scale(.985);filter:blur(8px)}}
+@keyframes vtIn{from{opacity:0;transform:translateX(9%) scale(.985);filter:blur(8px)}}
+@keyframes vtOutB{to{opacity:0;transform:translateX(7%) scale(.985);filter:blur(8px)}}
+@keyframes vtInB{from{opacity:0;transform:translateX(-9%) scale(.985);filter:blur(8px)}}
+@media (prefers-reduced-motion:reduce){::view-transition-old(root),::view-transition-new(root){animation:none}
+  .loading::after,.ldBlue .elev line,.ldBlue .elev rect,.ldBlue .elev text{animation:none;stroke-dashoffset:0;opacity:1}}
+
+/* ---------- le prix qui defile, et qui fait un petit saut en arrivant ---------- */
+.price,#pPrice2,.barprice b{font-variant-numeric:tabular-nums}
+.price.tick,#pPrice2.tick{animation:ptick .5s cubic-bezier(.3,1.6,.5,1)}
+@keyframes ptick{0%{transform:scale(1)}35%{transform:scale(1.06)}100%{transform:scale(1)}}
+.price{background:linear-gradient(100deg,#11363E 0%,#1F6A73 38%,#FA4800 52%,#11363E 66%,#11363E 100%);background-size:260% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;animation:pshine 5.5s ease-in-out infinite}
+@keyframes pshine{0%,62%{background-position:100% 0}100%{background-position:0 0}}
+
+/* ---------- les trois versions : une pastille de verre qui glisse de l'une a l'autre ---------- */
+.variants{position:relative;isolation:isolate}
+.variants::before{content:"";position:absolute;z-index:0;top:6px;bottom:6px;left:6px;width:calc((100% - 24px) / 3);border-radius:14px;
+  background:var(--lq-ink, #11363E);box-shadow:var(--lq-ink-rim, none),0 0 0 1.5px rgba(250,72,0,.62),0 10px 26px rgba(17,54,62,.28);
+  transform:translateX(calc(var(--ti, 1) * (100% + 6px)));transition:transform .55s cubic-bezier(.3,1.3,.4,1)}
+.variants button{position:relative;z-index:1}
+.variants button[aria-pressed="true"]{background:transparent !important;box-shadow:none !important}
+
+/* ---------- les etincelles ---------- */
+.burst{position:fixed;width:0;height:0;z-index:90;pointer-events:none}
+.burst i{position:absolute;left:-3px;top:-3px;width:6px;height:6px;border-radius:3px;opacity:0;animation:spark .9s cubic-bezier(.2,.7,.3,1) forwards}
+.burst i.long{width:3px;height:12px;border-radius:2px}
+@keyframes spark{0%{opacity:1;transform:translate(0,0) scale(.4) rotate(0)}70%{opacity:1}100%{opacity:0;transform:translate(var(--dx),calc(var(--dy) + 26px)) scale(1) rotate(160deg)}}
+
+/* ---------- l'accueil : une vitrine qui montre ce que fait l'appli ---------- */
+.hero3 h1 .hl{background:linear-gradient(100deg,#FA4800 0%,#FF8F57 30%,#11363E 55%,#FA4800 80%);background-size:240% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;animation:hlshine 6s ease-in-out infinite}
+@keyframes hlshine{0%,100%{background-position:0 0}50%{background-position:100% 0}}
+.heroviz{position:relative;display:grid;margin:6px 0 4px;border-radius:24px;overflow:hidden;isolation:isolate;
+  box-shadow:0 24px 50px -18px rgba(17,54,62,.35),0 0 0 1px rgba(255,255,255,.7) inset}
+.heroviz>*{grid-area:1/1}
+.heroviz .heroshot{margin:0;border:0;opacity:0;transition:opacity .9s ease;transform-origin:50% 60%}
+.heroviz .heroshot.on{opacity:1;animation:kenburns 4.6s ease-out both}
+@keyframes kenburns{from{transform:scale(1.08) translateY(1.5%)}to{transform:scale(1)}}
+.herocotes{width:100%;height:100%;z-index:2;overflow:visible;pointer-events:none}
+.herocotes .hc{stroke:#FA4800;stroke-width:2;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-dasharray:700;stroke-dashoffset:700;animation:hcdraw .9s cubic-bezier(.65,0,.25,1) forwards}
+.herocotes .hc.t{stroke-width:2.2}
+.herocotes .hct{fill:#fff;font:700 17px/1 var(--f-num, ui-monospace, monospace);text-anchor:middle;paint-order:stroke;stroke:#FA4800;stroke-width:7px;stroke-linejoin:round;opacity:0;animation:hcfig .5s ease forwards}
+@keyframes hcdraw{to{stroke-dashoffset:0}}
+@keyframes hcfig{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.herochip{z-index:3;align-self:start;justify-self:start;margin:12px;padding:7px 12px;border-radius:999px;font-size:12.5px;font-weight:650;color:var(--ink);
+  background:rgba(255,255,255,.62);-webkit-backdrop-filter:blur(18px) saturate(1.8);backdrop-filter:blur(18px) saturate(1.8);
+  box-shadow:inset 0 1px 0 #fff,0 6px 16px rgba(17,54,62,.14)}
+.herochip:empty{display:none}
+.herochip.in{animation:chipin .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes chipin{from{opacity:0;transform:translateY(-6px) scale(.96)}to{opacity:1;transform:none}}
+/* l'accueil arrive en cascade */
+section[data-step="-1"]:not([hidden]) .homepg>*{animation:rise .7s cubic-bezier(.2,.8,.2,1) both}
+section[data-step="-1"]:not([hidden]) .homepg>*:nth-child(2){animation-delay:.08s}
+section[data-step="-1"]:not([hidden]) .homepg>*:nth-child(3){animation-delay:.14s}
+section[data-step="-1"]:not([hidden]) .homepg>*:nth-child(4){animation-delay:.2s}
+section[data-step="-1"]:not([hidden]) .homepg>*:nth-child(5){animation-delay:.26s}
+section[data-step="-1"]:not([hidden]) .homepg>*:nth-child(n+6){animation-delay:.32s}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.heroviz .heroshot.on,.hero3 h1 .hl,section[data-step="-1"] .homepg>*,.price{animation:none}}
+
+/* ---------- choisir, c'est un geste qui repond ---------- */
+/* un type ou une forme choisi : la photo s'avance, un reflet la traverse */
+.opt.withimg,.shp{position:relative;overflow:hidden}
+.opt.withimg .oprev{transition:transform .7s cubic-bezier(.2,.8,.2,1)}
+.opt.withimg[aria-pressed="true"] .oprev{transform:scale(1.07)}
+.opt.withimg[aria-pressed="true"]::after,.shp[aria-pressed="true"]::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;
+  background:linear-gradient(110deg,transparent 28%,rgba(255,255,255,.62) 47%,rgba(255,255,255,0) 64%);transform:translateX(-130%);animation:shine 1.05s .08s cubic-bezier(.4,0,.2,1) forwards}
+@keyframes shine{to{transform:translateX(130%)}}
+/* un objet ajoute : la tuile rebondit, le compteur saute */
+.tile.pop{animation:tilepop .42s cubic-bezier(.3,1.7,.5,1)}
+.tile.pop .cnt{animation:cntpop .5s cubic-bezier(.3,1.9,.5,1)}
+@keyframes tilepop{0%{transform:scale(1)}40%{transform:scale(.94)}100%{transform:scale(1)}}
+@keyframes cntpop{0%{transform:scale(.4)}60%{transform:scale(1.25)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.opt.withimg[aria-pressed="true"]::after,.shp[aria-pressed="true"]::after,.tile.pop,.tile.pop .cnt{animation:none}}
+
+/* ---------- les resultats arrivent en cascade, derriere le plan qui s'efface ---------- */
+body.arrive .stagewrap{animation:stagein .9s cubic-bezier(.2,.8,.2,1) both}
+body.arrive #result>*{animation:rise .75s cubic-bezier(.2,.8,.2,1) both}
+body.arrive #result>*:nth-child(1){animation-delay:.18s}
+body.arrive #result>*:nth-child(2){animation-delay:.26s}
+body.arrive #result>*:nth-child(3){animation-delay:.34s}
+body.arrive #result>*:nth-child(4){animation-delay:.42s}
+body.arrive #result>*:nth-child(n+5){animation-delay:.5s}
+@keyframes stagein{from{opacity:0;transform:scale(.94);filter:blur(10px)}to{opacity:1;transform:none;filter:none}}
+@media (prefers-reduced-motion:reduce){body.arrive .stagewrap,body.arrive #result>*{animation:none}}

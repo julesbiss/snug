@@ -1058,7 +1058,26 @@ $('#photoIn').addEventListener('change', (e) => {
 
 /* ================= navigation ================= */
 const STEP_TITLES = ['Votre projet', 'Les cotes', 'Le contenu', 'Votre profil'];
+/* Changer d'ecran sans couper : l'ecran qui part glisse et se floute, celui qui arrive le remplace, dans le
+   sens de la marche — en avant vers la gauche, en arriere vers la droite. Les barres du haut et du bas
+   restent en place. Safari et Chrome le font eux-memes (View Transitions) ; ailleurs, on change sec. */
 function show(step) {
+  const from = S.step;
+  // pas de glissement sous l'ecran d'attente : il couvre deja le changement, et les barres passeraient devant
+  if (document.startViewTransition && !REDUCED() && from !== step && !document.hidden && !show.vt && $('#loading').hidden) {
+    S.step = step;   // l'etat suit tout de suite ; seul le dessin attend la capture de l'ecran
+    document.documentElement.classList.toggle('vt-back', step < from && from !== -1);
+    try {
+      show.vt = document.startViewTransition(() => showNow(S.step));   // le dernier ecran demande, si un autre a suivi
+      // une transition refusee (ecran en arriere-plan, animation impossible) ne doit rien casser : l'ecran change quand meme
+      show.vt.ready.catch(() => {}); show.vt.updateCallbackDone.catch(() => {});
+      show.vt.finished.catch(() => {}).finally(() => { show.vt = null; document.documentElement.classList.remove('vt-back'); });
+      return;
+    } catch { show.vt = null; }
+  }
+  showNow(step);
+}
+function showNow(step) {
   S.step = step; if (step >= 0) S.lastStep = step;
   document.querySelectorAll('[data-step]').forEach((s) => { s.hidden = +s.dataset.step !== step; });
   // app chrome: at home the logo and the tab bar; inside a project a back arrow, the title of the screen, and the action bar
@@ -1092,9 +1111,25 @@ $('#nextBtn').onclick = () => {
   if (tiny) { $('#zoneErr').textContent = tiny; $('#zoneErr').hidden = false; return; }
   $('#zoneErr').hidden = true;
   if (S.step < 3) return show(S.step + 1);
-  if (S.step === 3) { // a short, honest wait: the design is computed while the three stages tick
+  if (S.step === 3) {
+    /* L'attente devient le spectacle : le meuble calcule se dessine d'abord comme un plan d'architecte,
+       trait par trait, cotes comprises — puis le plan s'efface et le meuble se monte en 3D. */
     const ld = $('#loading'), t0 = Date.now(); ld.hidden = false; void ld.offsetWidth; ld.classList.add('run');
-    setTimeout(() => { show(4); generate(); setTimeout(() => { ld.hidden = true; ld.classList.remove('run'); }, Math.max(0, 1150 - (Date.now() - t0))); }, 40);
+    setTimeout(() => {
+      show(4); generate();
+      const p = S.result[1] || S.result.find(Boolean), hold = p && !REDUCED() ? blueprint(p) : 0;
+      // le plan se trace en entier, meme si le calcul a ete long : il reste a l'ecran au moins le temps du trace
+      const wait = Math.max(hold, 1150 + hold - (Date.now() - t0));
+      E.revealAt = performance.now() + wait + 160;          // le meuble attend en l'air que le plan s'efface
+      if (E.rv) E.rv.t0 = E.revealAt;
+      if (p && !REDUCED()) { cancelAnimationFrame(priceAnim); priceAnim = 0; S.shownPrice = 0; S.priceTarget = null; S.priceAt = E.revealAt + 250; priceTo(linesFor(S.active).reduce((a, l) => a + priceOf(l), 0)); }
+      setTimeout(() => { const pp = $('#pPrice'); if (pp && pp.offsetParent) { const r = pp.getBoundingClientRect(); burst(r.left + r.width * .3, r.top + r.height / 2); } }, wait + 1500);
+      setTimeout(() => {
+        ld.classList.add('out'); document.body.classList.add('arrive');          // la page des resultats arrive en cascade
+        setTimeout(() => { ld.hidden = true; ld.classList.remove('run', 'out', 'bp'); $('#ldBlue').innerHTML = ''; }, 460);
+        setTimeout(() => document.body.classList.remove('arrive'), 1800);
+      }, wait);
+    }, 40);
     return;
   }
   if (S.step === 4 && currentProp()) { const i = PANES.findIndex((x) => x[0] === S.pane); if (i < PANES.length - 1) return goPane(PANES[i + 1][0], 1); $('#saveBtn').click(); window.scrollTo({ top: 0 }); return; }
@@ -1118,7 +1153,46 @@ $('#tabProj').onclick = () => $('#projBtn').click();
 $('#homeAll').onclick = () => $('#projBtn').click();
 $('#homeResume').onclick = () => show(S.lastStep === 4 && !currentProp() ? 3 : (S.lastStep || 0));
 /* Home: the project in progress, the saved projects (with the picture of the furniture), and the six kinds of furniture */
+/* L'accueil montre ce que fait l'appli au lieu de le dire : un meuble apres l'autre, et sur chacun ses
+   cotes qui se tracent — la photo, les cotes, le meuble. Une image s'efface dans la suivante, avec un
+   lent travelling, comme une vitrine. */
+const HERO = [
+  ['biblio', 'Bibliothèque', [.281, .734, .065, .865], 1600, 2100],
+  ['tv', 'Meuble TV', [.169, .869, .12, .89], 2000, 600],
+  ['dressing', 'Dressing', [.247, .747, .07, .91], 1800, 2400],
+  ['bureau', 'Bureau', [.097, .906, .165, .93], 1800, 750],
+  ['autre', 'Rangement', [.122, .859, .045, .93], 1400, 1000],
+];
+let heroT = 0, heroK = 0;
+function heroCotes(k) {
+  const [, nom, [x0, x1, y0, y1], w, hgt] = HERO[k], X = (v) => (v * 640).toFixed(1), Y = (v) => (v * 400).toFixed(1);
+  const yb = Math.min(.975, y1 + .04), xl = Math.max(.025, x0 - .045);
+  const L = (a, b, c, d, cls, delay) => `<line x1="${X(a)}" y1="${Y(b)}" x2="${X(c)}" y2="${Y(d)}" class="${cls}" style="animation-delay:${delay}ms"/>`;
+  $('#heroCotes').innerHTML = [
+    L(x0, yb, x1, yb, 'hc', 150), L(x0, yb - .03, x0, yb + .03, 'hc t', 100), L(x1, yb - .03, x1, yb + .03, 'hc t', 700),
+    L(xl, y0, xl, y1, 'hc', 650), L(xl - .02, y0, xl + .02, y0, 'hc t', 1150), L(xl - .02, y1, xl + .02, y1, 'hc t', 600),
+    `<text x="${X((x0 + x1) / 2)}" y="${Y(yb - .028)}" class="hct" style="animation-delay:900ms">${escH(dim(w))}</text>`,
+    `<text x="${X(xl - .03)}" y="${Y((y0 + y1) / 2)}" class="hct v" transform="rotate(-90 ${X(xl - .03)} ${Y((y0 + y1) / 2)})" style="animation-delay:1350ms">${escH(dim(hgt))}</text>`,
+  ].join('');
+  const chip = $('#heroChip'); chip.textContent = nom; chip.classList.remove('in'); void chip.offsetWidth; chip.classList.add('in');
+}
+function heroCycle(start) {
+  clearInterval(heroT);
+  if (!$('#heroViz')) return;
+  heroK = 0; heroCotes(0);
+  if (REDUCED() || !start) return;
+  const imgs = [...document.querySelectorAll('#heroViz .heroshot')];
+  heroT = setInterval(() => {
+    if (S.step !== -1 || document.hidden) return;        // ailleurs, la vitrine se repose
+    heroK = (heroK + 1) % HERO.length;
+    const on = imgs.find((i) => i.classList.contains('on')), next = imgs.find((i) => i !== on);
+    const go = () => { next.classList.add('on'); on.classList.remove('on'); heroCotes(heroK); };
+    next.src = `previews/${HERO[heroK][0]}.jpg`;
+    if (next.decode) next.decode().then(go, go); else next.onload = go;
+  }, 4200);
+}
 function renderHome() {
+  heroCycle(true);
   const inProg = S.lastStep !== undefined && (S.lastStep > 0 || !S.example || !!currentProp());
   const r = $('#homeResume'); r.hidden = !inProg;
   if (inProg) { r.querySelector('b').textContent = 'Reprendre : ' + (S.projName || projectName()); r.querySelector('small').textContent = S.lastStep === 4 && currentProp() ? 'Vos 3 propositions sont prêtes' : `Étape ${Math.min(4, S.lastStep + 1)} sur 4 · ${STEP_TITLES[Math.min(3, S.lastStep)]}`; }
@@ -1291,7 +1365,9 @@ function renderItems() {
     tile.querySelector('b').textContent = d.nom; add.title = d.hint || ''; minus.setAttribute('aria-label', `Retirer : ${d.nom}`);
     const upd = () => { const v = clamp(num(it[d.id]), 0, max); it[d.id] = v; tile.classList.toggle('on', v > 0); cnt.textContent = max === 1 ? '✓' : '×' + v;
       add.setAttribute('aria-label', `${d.nom}${d.hint ? ', ' + d.hint : ''} : ${v} ${max === 1 ? (v ? 'oui' : 'non') : ''}`.trim()); };
-    add.onclick = () => { const v = num(it[d.id]); it[d.id] = max === 1 ? (v ? 0 : 1) : Math.min(max, v + 1); upd(); };
+    // un objet ajoute fait un petit bond, et son compteur saute : on sent que c'est pris en compte
+    const pop = () => { tile.classList.remove('pop'); void tile.offsetWidth; tile.classList.add('pop'); };
+    add.onclick = () => { const v = num(it[d.id]); it[d.id] = max === 1 ? (v ? 0 : 1) : Math.min(max, v + 1); upd(); pop(); };
     minus.onclick = () => { it[d.id] = Math.max(0, num(it[d.id]) - 1); upd(); };
     const zoneH = Math.max(0, ...S.zones.map((z) => pos(z.B))), need = d.hMin || d.h;
     const tooTall = zoneH > 0 && need && need > zoneH - 120;
@@ -1905,6 +1981,17 @@ function renderSteps(p, Ls) {
    same plan the 3D is built from, so it can never disagree with it: the outline and the boards as hairlines,
    then a chain of dimensions under each column and beside each shelf, figures in the mono of the brand.
    Everything is laid out in millimetres and scaled once, so a 3 m wardrobe and a 60 cm cabinet read alike. */
+/* Le plan dans l'ecran d'attente : le meme dessin cote que la fiche, trace en blanc sur bleu de
+   tirage, chaque trait l'un apres l'autre, du bas vers le haut. Rend la duree du trace, en ms. */
+function blueprint(p) {
+  const box = $('#ldBlue'); if (!box) return 0;
+  box.innerHTML = elevationSVG(p); const svg = box.querySelector('svg'); if (!svg) return 0;
+  const els = [...svg.querySelectorAll('rect, line')], n = els.length, span = 900;
+  els.forEach((el, i) => { el.style.animationDelay = `${Math.round(i / Math.max(1, n - 1) * span)}ms`; });
+  svg.querySelectorAll('text').forEach((el, i) => { el.style.animationDelay = `${span + 120 + i * 25}ms`; });
+  $('#loading').classList.add('bp');
+  return 1350;
+}
 function elevationSVG(p) {
   const mods = (p.modules || []).map((m, mi) => ({ m, L: layoutModule(m, zoneFor(m, mi)) }));
   if (!mods.length) return '';
@@ -2035,10 +2122,17 @@ function generate() {
     S.result = ENG.design({ project: S.project, items: curItems(), custom: curCustom(), zones: S.genZones, fab: S.fab, level: S.level, tools: [...S.tools], shops: [...S.shops], ambiance: S.ambiance });
     applyObstacleResults(S.result, S.genZones);
     S.result.forEach((_, i) => initCustom(i));
-    S.active = 1; renderResult();
+    S.active = 1; E.revealNext = 1; renderResult();
   } catch (e) {
-    if (window.COTEO_DEBUG) console.error('generate', e);
-    $('#result').hidden = true; $('#errBox').textContent = 'Impossible de concevoir ce meuble avec ces cotes. Vérifiez la largeur, la hauteur et la profondeur de chaque zone.'; $('#errBox').hidden = false;
+    if (window.COTEO_DEBUG && e.message !== 'no_zone') console.error('generate', e);
+    /* On peut arriver ici sans passer par « Continuer » (les pastilles d'etapes en haut) : on dit alors
+       quelle zone pose probleme, et on ramene aux cotes d'un geste. */
+    const why = !zonesOk() ? 'Il manque une mesure à une zone (largeur, hauteur ou profondeur).' : zoneTooSmall();
+    const box = $('#errBox'); box.innerHTML = '';
+    const t = document.createElement('p'); t.textContent = why || 'Impossible de concevoir ce meuble avec ces cotes. Vérifiez la largeur, la hauteur et la profondeur de chaque zone.';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn primary sm'; b.textContent = 'Revoir mes cotes'; b.onclick = () => show(1);
+    box.append(t, b);
+    $('#result').hidden = true; box.hidden = false;
   }
 }
 
@@ -2354,7 +2448,9 @@ function noticeFor(p, cu) {
       text: [L.raised ? `Tracez au mur la ligne du dessous du meuble à ${dim(num(z.D))} du sol, au niveau.` : `Placez le meuble et vérifiez le niveau${hidden ? ' : réglez les vérins' : ''}.`, 'Vissez 2 fixations anti-basculement K en haut du dos, à 20 % et 80 % de la largeur, puis fixez-les au mur avec des chevilles adaptées (placo, brique ou béton).',
         feet.hidden && robotWanted() ? 'Attention : avec des pieds cachés, le robot aspirateur ne passera plus sous le meuble.' : ''].filter(Boolean) });
   });
-  if (multi) steps.push({ mod: null, title: 'Assembler les modules', show: [], news: [], markers: [], hw: [], tools: [], extra: [], text: ['Placez les modules à leur emplacement, dans l’ordre des zones dessinées sur la photo.', 'Contrôlez l’alignement des façades et des plateaux, puis serrez les fixations murales.'] });
+  // la derniere etape d'un meuble en plusieurs modules : elle n'avait pas de liens, et la notice comme le
+  // PDF plantaient en l'affichant
+  if (multi) steps.push({ mod: null, title: 'Assembler les modules', show: [], news: [], markers: [], hw: [], tools: [], extra: [], links: [], explode: null, view: 'front', all: true, text: ['Placez les modules à leur emplacement, dans l’ordre des zones dessinées sur la photo.', 'Contrôlez l’alignement des façades et des plateaux, puis serrez les fixations murales.'] });
   return { steps, parts: partsAll, mods, hw: hwTot, tools: [...tools] };
 }
 
@@ -2395,6 +2491,7 @@ function boardFor(finId, th) {
   if (k === 'blanc') return th <= 20 ? SHEETS.blanc : { nom: 'Plan de travail stratifié blanc 38 mm, 300 × 65 cm', rech: 'plan de travail stratifié blanc 38 mm', L: 3000, l: 650, prix: 69 };
   return th <= 20 ? SHEETS.mdf : { nom: 'Panneau MDF 30 mm à peindre, 250 × 122 cm', rech: 'panneau mdf 30 mm', L: 2500, l: 1220, prix: 79 };
 }
+const isSheet = (b) => Object.values(SHEETS).includes(b);
 const faceArea = (b) => { const d = [b[3], b[4], b[5]].sort((x, y) => y - x); return d[0] * d[1] / 1e6; };
 function materialLines(p, cu, N, mg) {
   const out = [], by = (role) => N.parts.filter((x) => x.role === role);
@@ -2414,7 +2511,7 @@ function materialLines(p, cu, N, mg) {
       detail: `${g.what.toLowerCase()} · ${m2.toFixed(2).replace('.', ',')} m² de pièces, calepinées sur ${q} panneau${q > 1 ? 'x' : ''}` });
   });
   const tops = new Map();
-  by('plateau').forEach((x) => { const [, , , w, th, d] = x.box, b = boardFor(cu.plateau, th);
+  by('plateau').forEach((x) => { const [, , , w, th, d] = x.box, b = boardFor(cu.plateau, th); if (isSheet(b)) return;
     const strips = Math.max(1, Math.floor(b.l / Math.max(1, d))), pieces = Math.ceil(w / b.L) * Math.max(1, Math.ceil(d / b.l));
     const g = tops.get(b.nom) || { b, n: 0, cuts: [] }; g.n += Math.ceil(pieces / strips); g.cuts.push(dimx(w, d)); tops.set(b.nom, g); });
   tops.forEach(({ b, ...g }) => out.push({ qte: g.n, article: b.nom, enseigne: mg, recherche: b.rech, detail: `plateau recoupé à ${g.cuts.join(', ')}`, prix: g.n * b.prix }));
@@ -2494,8 +2591,11 @@ function fitPieces(list, SH) {
   });
 }
 function cutPlans(p, cu, N) {
-  const out = [], by = (role) => N.parts.filter((x) => x.role === role);
-  const grp = (sheet, what, pieces) => { if (!sheet || !pieces.length) return; const ps = fitPieces(pieces, sheet); out.push({ sheet, what, boards: nestPieces(ps, sheet), pieces: ps }); };
+  /* Toutes les pieces taillees dans le meme panneau sont calepinees ensemble : la structure et les facades
+     d'un meme pin partagent leurs chutes. Separees, elles faisaient deux lignes « panneau pin » dans la
+     liste de courses — et souvent un panneau de trop. */
+  const by = (role) => N.parts.filter((x) => x.role === role), bucket = new Map();
+  const grp = (sheet, what, pieces) => { if (!sheet || !pieces.length) return; const g = bucket.get(sheet.nom) || { sheet, whats: [], raw: [] }; g.whats.push(what); g.raw.push(...pieces); bucket.set(sheet.nom, g); };
   /* Un tiroir cache, c'est cinq panneaux, pas un bloc : sans ca, un dressing a neuf tiroirs caches
      annoncait neuf pieces a decouper la ou il en faut quarante-cinq. */
   const struct = by('struct'), hidden = struct.filter((x) => x.o && x.o.kind === 'drawer');
@@ -2504,7 +2604,13 @@ function cutPlans(p, cu, N) {
   if (!p.systeme) grp(SHEETS[sheetKey(cu.facades)], 'Façades', by('facade').map((x) => facePiece(x)));
   grp(SHEETS.ply5, 'Dos', by('dos').map((x) => facePiece(x)));
   const boxes = by('tiroirbox'); if (boxes.length) grp(SHEETS.ply12, 'Caissons de tiroir', boxes.flatMap(drawerPanels));
-  return out;
+  // un plateau de 18 mm se taille dans le meme panneau que la structure : il partage ses chutes
+  by('plateau').forEach((x) => { const b = boardFor(cu.plateau, x.box[4]); if (isSheet(b)) grp(b, 'Plateau', [facePiece(x)]); });
+  return [...bucket.values()].map((g) => {
+    const ps = fitPieces(g.raw, g.sheet), w = g.whats;
+    const what = w.length > 1 ? `${w.slice(0, -1).join(', ')} et ${w[w.length - 1].toLowerCase()}` : w[0];
+    return { sheet: g.sheet, what, boards: nestPieces(ps, g.sheet), pieces: ps };
+  });
 }
 // Le plan d'un panneau : le panneau à l'échelle, les pièces dedans avec leur repère, les chutes en clair.
 function cutSVG(board, SH) {
@@ -2539,11 +2645,15 @@ function linesFor(i) {
   const used = new Map(); [['structure', 'structure'], ['plateau', 'plateau'], ['facades', 'façades']].forEach(([k, lab]) => {
     if (k === 'structure' && allCais) return; if (k === 'facades' && p.systeme) return; if (k === 'facades' && !N.parts.some((x) => x.role === 'facade')) return;
     const id = cu[k]; if (id === 'blanc') return; if (!used.has(id)) used.set(id, []); used.get(id).push(lab); });
+  // le pin et le bouleau prennent la meme huile incolore : un seul pot, pas deux lignes identiques
+  const pots = new Map();
   used.forEach((labs, id) => {
     const f = finById(id), clear = f.id === 'pin' || f.id === 'bouleau';
-    out.push(f.wood
+    const line = f.wood
       ? { qte: 1, article: `Huile ${clear ? 'incolore' : 'teintée ' + f.nom.toLowerCase()} pour bois, 0,5 L`, enseigne: mg, recherche: `huile bois ${clear ? 'incolore' : 'teintée ' + f.nom}`, detail: labs.join(', '), prix: 22 }
-      : { qte: 1, article: `Peinture spéciale meuble ${f.nom.toLowerCase()}, 0,5 L`, enseigne: mg, recherche: `peinture meuble ${f.nom}`, detail: labs.join(', '), prix: 25 });
+      : { qte: 1, article: `Peinture spéciale meuble ${f.nom.toLowerCase()}, 0,5 L`, enseigne: mg, recherche: `peinture meuble ${f.nom}`, detail: labs.join(', '), prix: 25 };
+    const had = pots.get(line.article);
+    if (had) had.detail += ', ' + line.detail; else { pots.set(line.article, line); out.push(line); }
   });
   return out;
 }
@@ -2557,7 +2667,8 @@ const DIM_ICO = {
 };
 function renderTabs() {
   const tabs = $('#propTabs');
-  if (!tabs.children.length) VARIANTS.forEach((v, i) => { const b = document.createElement('button'); b.type = 'button'; b.onclick = () => { if (S.result[i] && S.active !== i) { S.active = i; E.framed = false; S.nstep = 0; S.selCell = null; $('#cellSheet').hidden = true; renderResult(); } }; tabs.appendChild(b); });
+  if (!tabs.children.length) VARIANTS.forEach((v, i) => { const b = document.createElement('button'); b.type = 'button'; b.onclick = () => { if (S.result[i] && S.active !== i) { S.active = i; E.framed = false; S.nstep = 0; S.selCell = null; $('#cellSheet').hidden = true; E.revealNext = .6; renderResult(); } }; tabs.appendChild(b); });
+  tabs.style.setProperty('--ti', Math.max(0, S.active));   // la pastille glisse sous la version choisie
   [...tabs.children].forEach((b, i) => {
     const ready = !!S.result[i]; b.disabled = !ready; b.setAttribute('aria-pressed', String(i === S.active));
     b.innerHTML = '<span></span><b></b>'; b.querySelector('span').textContent = VARIANTS[i].nom;
@@ -2586,6 +2697,7 @@ function liveNumbers() {
   renderDims(p);
   try {
     const tot = linesFor(S.active).reduce((a, l) => a + priceOf(l), 0);
+    cancelAnimationFrame(priceAnim); priceAnim = 0; S.shownPrice = tot; S.priceTarget = tot;
     $('#pPrice').textContent = '≈ ' + eur(tot); $('#pPrice2').textContent = '≈ ' + eur(tot);
     const bp = $('#barPrice b'); if (bp) bp.textContent = '≈ ' + eur(tot);
     const tb = $('#propTabs').children[S.active]; if (tb && tb.querySelector('b')) tb.querySelector('b').textContent = eur(tot);
@@ -2636,8 +2748,10 @@ function renderResult() {
   // it now waits for the pencils to actually exist, and it comes back once per visit
   if (!S.tipShown && !S.tipWait && S.view === '3d') {
     S.tipWait = true;
-    setTimeout(() => { S.tipWait = false;
-      if (!S.tipShown && !S.selCell && SPOT.items.length && !document.body.classList.contains('celledit')) { S.tipShown = true; setEditMode(true); } }, 1200);
+    // le conseil attend que le meuble soit monte et pose : pendant le montage, il cacherait le spectacle
+    const tip = () => { if (E.rv || E.sweep || !$('#loading').hidden) { setTimeout(tip, 700); return; } S.tipWait = false;
+      if (!S.tipShown && !S.selCell && SPOT.items.length && !document.body.classList.contains('celledit')) { S.tipShown = true; setEditMode(true); } };
+    setTimeout(tip, 1200);
   }
 }
 const PANES = [['modele', 'Modèle'], ['matieres', 'Matières'], ['pieds', 'Pieds'], ['poignees', 'Poignées'], ['liste', 'Liste de courses'], ['notice', 'Notice']];
@@ -2652,7 +2766,7 @@ function updateBar() {
   if (S.step !== 4 || !currentProp()) return;
   const i = PANES.findIndex((x) => x[0] === S.pane);
   $('#backBtn').hidden = false; $('#backBtn').textContent = '←'; $('#backBtn').setAttribute('aria-label', i > 0 ? 'Retour : ' + PANES[i - 1][1] : 'Retour aux réglages');
-  const bp = $('#barPrice'), pr = currentProp(); bp.hidden = false; bp.querySelector('b').textContent = $('#pPrice').textContent; bp.querySelector('span').textContent = pr ? `${pr.nom} · ${pr.duree || ''}`.replace(/ · $/, '') : '';
+  const bp = $('#barPrice'), pr = currentProp(); bp.hidden = false; bp.querySelector('b').textContent = $('#pPrice').textContent;   // pendant que le prix defile, il suit bp.querySelector('span').textContent = pr ? `${pr.nom} · ${pr.duree || ''}`.replace(/ · $/, '') : '';
   $('#nextBtn').textContent = i < PANES.length - 1 ? PANES[i + 1][1] + ' →' : 'Enregistrer';
 }
 function goPane(id, dir) {
@@ -2716,7 +2830,28 @@ function renderList() {
     : got === want.length ? ''
     : !got ? `Pas de fiche produit pour le moment : chez ${shops.join(' et ')}, la lecture automatique n’a rien trouvé qui corresponde à ces lignes. Les dessins remplacent les photos, et chaque lien ouvre la recherche sur le site — jamais un autre produit.`
     : `${got} fiche${got > 1 ? 's' : ''} produit sur ${want.length} · pour les autres, rien ne correspondait assez chez ${shops.join(' et ')} : le lien ouvre la recherche plutôt qu’un article à côté.`;
-  $('#pTotal').textContent = eur(tot); $('#pPrice').textContent = '≈ ' + eur(tot); $('#pPrice2').textContent = '≈ ' + eur(tot); updateBar();
+  $('#pTotal').textContent = eur(tot); priceTo(tot); updateBar();
+}
+/* Le prix ne saute pas, il defile : chaque modification fait tourner les chiffres jusqu'au nouveau total,
+   comme sur les configurateurs ou le prix repond au doigt. A la premiere proposition, il part de zero et
+   monte pendant que le meuble se monte. */
+let priceAnim = 0;
+function priceTo(tot) {
+  const els = [$('#pPrice'), $('#pPrice2')];
+  const set = (v) => { const t = '≈ ' + eur(v); els.forEach((e) => { if (e) e.textContent = t; }); const bp = $('#barPrice'); if (bp && !bp.hidden) bp.querySelector('b').textContent = t; };
+  if (priceAnim && S.priceTarget === tot) return;          // deja en route vers ce total
+  cancelAnimationFrame(priceAnim); priceAnim = 0;
+  const from = S.shownPrice; S.shownPrice = tot; S.priceTarget = tot;
+  if (from == null || REDUCED() || Math.abs(from - tot) < .5 || document.hidden) { set(tot); return; }
+  const t0 = Math.max(performance.now(), S.priceAt || 0), D = Math.min(1100, 520 + Math.abs(tot - from) * .4); S.priceAt = 0;
+  set(from);
+  const tick = () => {
+    const u = clamp((performance.now() - t0) / D, 0, 1), e = 1 - Math.pow(1 - u, 3);
+    set(u < 1 ? Math.round(from + (tot - from) * e) : tot);
+    if (u < 1) priceAnim = requestAnimationFrame(tick);
+    else { priceAnim = 0; els.forEach((x) => { if (!x) return; x.classList.remove('tick'); void x.offsetWidth; x.classList.add('tick'); }); }
+  };
+  priceAnim = requestAnimationFrame(tick);
 }
 /* Real products for the list (photo, name, price, direct page), found by api/products and kept in this browser. */
 const PKEY = 'snug.products.v2'; let PROD = {}; try { PROD = JSON.parse(localStorage.getItem(PKEY) || '{}') || {}; } catch { PROD = {}; }
@@ -3228,7 +3363,7 @@ function init3D() {
     };
     const fast = E.setFast = (on) => { if (E.fast === on) return; E.fast = on; if (E.key) E.key.shadow.autoUpdate = !on; E.r.setPixelRatio(on ? 1 : Math.min(2, window.devicePixelRatio || 1)); E.dirty = true; };
     cv.addEventListener('pointerdown', (e) => {
-      $('#hint3d').classList.add('gone'); E.rTo = null; E.thTo = null; cv.setPointerCapture(e.pointerId);
+      $('#hint3d').classList.add('gone'); E.rTo = null; E.thTo = null; E.sweep = null; cv.setPointerCapture(e.pointerId);
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); fast(true);
       if (ptrs.size === 1) down = { x: e.clientX, y: e.clientY, moved: false };
       else { if (down) down.moved = true; pinch = dist(); mid = centre(); }
@@ -3513,8 +3648,43 @@ function placeModules(p) {
   });
   return mods;
 }
+/* L'apparition. A la premiere proposition, et a chaque changement de version, le meuble se monte sous les
+   yeux : les panneaux descendent a leur place, du bas vers le haut, avec un leger rebond — comme les
+   pages produit d'Apple montent un objet piece par piece. C'est le moment ou l'on comprend que ce meuble-la
+   est fait a ses cotes. Rien ne bouge si le telephone demande de reduire les animations. */
+const REDUCED = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const easeOutBack = (t) => { const c1 = 1.15, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+function startReveal(k) {
+  const items = [], rnd = rng(11);
+  E.mods.forEach((md) => {
+    const H = Math.max(300, md.L.H), drop = (260 + H * .42) * k;
+    md.G.children.forEach((o) => {
+      if (o.userData && o.userData.own) return;                     // l'ombre de contact reste posee au sol
+      const y0 = o.position.y, rel = clamp(y0 / H, 0, 1.4);
+      items.push({ o, y0, drop, delay: (rel * 560 + rnd() * 120) * k + md.mi * 110, dur: 480 + 320 * k });
+      o.position.y = y0 + drop;
+    });
+  });
+  if (!items.length) return;
+  E.rv = { k, t0: E.revealAt || performance.now(), items }; E.revealAt = 0;
+  document.body.classList.add('revealing');
+}
+function stepReveal() {
+  const R = E.rv; if (!R) return false;
+  const t = performance.now() - R.t0; let live = false;
+  R.items.forEach((it) => { const u = clamp((t - it.delay) / it.dur, 0, 1); if (u < 1) live = true; it.o.position.y = it.y0 + it.drop * (1 - easeOutBack(u)); });
+  if (!live) {
+    E.rv = null; document.body.classList.remove('revealing'); E.dirty = true; placeSpots(true); placeGrips(true);
+    // un lent tour de presentation, comme sur un plateau tournant, puis le meuble se pose et le rendu s'affine
+    if (R.k >= 1 && !E.userView) E.sweep = { t0: performance.now(), th0: E.orbit.theta };
+  }
+  return true;
+}
 function build3D() {
   if (!E.inited) return; const p = currentProp(), cu = S.custom[S.active]; if (!p || !cu) return;
+  // rebati en plein montage (un second rendu de la page) : le montage continue la ou il en etait
+  const was = E.rv, reveal = E.revealNext || (was ? was.k : 0); E.revealNext = 0;
+  if (was) { E.rv = null; E.revealAt = was.t0; document.body.classList.remove('revealing'); }
   // shared materials come from the cache and are kept; the see-through copy made for one front is its own
   while (E.root.children.length) { const c = E.root.children.pop(); c.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.userData && o.userData.fadeMat) o.userData.fadeMat.dispose(); }); }
   E.picks = []; E.opens = []; E.cellPicks = []; E.mods = []; REG = null;
@@ -3560,6 +3730,7 @@ function build3D() {
   if (!E.userView) E.orbit.target.copy(E.ctr); // after a change, keep where the user was looking
   E.ext = { w: (maxX + (S.manikin ? 1400 : 0)) * .001, h: hAll * .001 }; E.dirty = true; E.envK = null;
   updateOpenBtn(); buildSpots(); buildGrips();
+  if (reveal && !REDUCED()) startReveal(reveal);
 }
 function frame() {
   if (!E.ext) return; E.userView = false; const fov = E.cam.fov * Math.PI / 180;
@@ -3600,7 +3771,7 @@ function renderFrame() {
     A.w = w; A.h = h; E.dirty = true;
   }
   if (E.dirty) { A.n = 0; E.dirty = false; }
-  if (E.fast) { r.setRenderTarget(null); r.render(E.scene, E.cam); A.n = 0; return; } // a finger is moving: draw straight to the screen, no accumulation
+  if (E.fast || E.rv || E.sweep) { r.setRenderTarget(null); r.render(E.scene, E.cam); A.n = 0; return; } // a finger is moving, or the furniture is assembling: straight to the screen
   if (A.n >= A.max) return; // settled: nothing to draw, the phone rests
   const n = A.n, still = n > 0, tg = E.orbit.target;
   E.sky.target.position.copy(tg); E.sky.shadow.autoUpdate = still;
@@ -3720,13 +3891,14 @@ function caissonLines(p) {
     const sys = caisSys(m); if (!sys) return;
     const L = layoutModule(m, zoneFor(m, mi));
     const h = Math.round(num(m.hauteur_mm) - num(m.pieds_mm) - (num(m.epaisseur_plateau_mm) || CT));
-    (L.boxes || []).forEach((b) => { const w = Math.round(b.x1 - b.x0), k = `${sys.id}|${w}|${h}`;
-      const e = g.get(k) || { sys, w, h, n: 0 }; e.n++; g.set(k, e); });
+    // regroupes par article : deux caissons de 400 et 401 mm sont le meme « 40 cm » en magasin, une seule ligne
+    (L.boxes || []).forEach((b) => { const w = Math.round(b.x1 - b.x0), k = caisRef(sys, w, h);
+      const e = g.get(k) || { sys, w, h, n: 0, prix: 0 }; e.n++; e.prix += Math.round(sys.k[0] + w * h * sys.k[1]); g.set(k, e); });
   });
-  return [...g.values()].map((e) => { const d = Math.round(e.sys.depth / 10), w = Math.round(e.w / 10), h = Math.round(e.h / 10);
-    return { qte: e.n, article: caisRef(e.sys, e.w, e.h), enseigne: e.sys.shop, detail: 'caisson du commerce',
+  return [...g.entries()].map(([art, e]) => { const d = Math.round(e.sys.depth / 10), w = Math.round(e.w / 10), h = Math.round(e.h / 10);
+    return { qte: e.n, article: art, enseigne: e.sys.shop, detail: 'caisson du commerce',
       recherche: `${e.sys.nom.replace(/^(IKEA|Castorama|Leroy Merlin)\s+/, '')} ${w}x${d}x${h}`,
-      prix: e.n * Math.round(e.sys.k[0] + e.w * e.h * e.sys.k[1]) }; });
+      prix: e.prix }; });
 }
 
 /* Handles to pull the furniture wider or taller, on every proposal. On a piece made of cut panels the size
@@ -4118,7 +4290,8 @@ function gripInfo(o, axis, v, note) {
 function loop() {
   if (!E.running) return; requestAnimationFrame(loop);
   if (E.thTo !== undefined && E.thTo !== null) { const o = E.orbit; o.theta += (E.thTo - o.theta) * .12; if (Math.abs(E.thTo - o.theta) < .002) { o.theta = E.thTo; E.thTo = null; } }
-  const moving = applyOpens(E.opens, true);
+  const moving = applyOpens(E.opens, true) | stepReveal();
+  if (E.sweep) { const u = (performance.now() - E.sweep.t0) / 3600; if (u >= 1) { E.orbit.theta = E.sweep.th0; E.sweep = null; } else E.orbit.theta = E.sweep.th0 - .42 * Math.sin(Math.PI * u) * (1 - u * .15); }
   if (E.rTo) { const o = E.orbit; o.r += (E.rTo - o.r) * .16; if (Math.abs(E.rTo - o.r) < .004) { o.r = E.rTo; E.rTo = null; } }
   const ob = E.orbit, sp = Math.sin(ob.phi), key = [ob.theta, ob.phi, ob.r, ob.target.x, ob.target.y, ob.target.z].map((v) => v.toFixed(4)).join();
   if (moving || key !== E.camKey) { E.dirty = true; E.camKey = key; }
@@ -4469,6 +4642,21 @@ let toastT = null;
 /* A short tap under the finger where the phone allows it. iOS Safari has no vibration API, so this is
    silent there; it costs nothing and every other phone gains the feel of a real control. */
 const tap = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms || 8); } catch {} };
+/* Une gerbe d'etincelles aux couleurs de la marque : quand les propositions arrivent, quand le projet est
+   enregistre. Breve, et jamais si le telephone demande moins d'animations. */
+function burst(x, y) {
+  if (REDUCED()) return;
+  const box = document.createElement('div'); box.className = 'burst'; box.style.left = x + 'px'; box.style.top = y + 'px';
+  const cols = ['#FF7436', '#FA4800', '#7FD3CB', '#11363E', '#FFD3B4', '#FFFFFF'];
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2 + Math.random() * .4, d = 46 + Math.random() * 70, s = document.createElement('i');
+    s.style.setProperty('--dx', (Math.cos(a) * d).toFixed(1) + 'px'); s.style.setProperty('--dy', (Math.sin(a) * d - 18).toFixed(1) + 'px');
+    s.style.background = cols[i % cols.length]; s.style.animationDelay = (Math.random() * 90).toFixed(0) + 'ms';
+    if (i % 3 === 0) s.className = 'long';
+    box.appendChild(s);
+  }
+  document.body.appendChild(box); setTimeout(() => box.remove(), 1200);
+}
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 2600); }
 function snapshot() {
   return { id: S.projId, name: S.projName, savedAt: Date.now(), step: S.step, project: S.project, fab: S.fab, itemsBy: S.itemsBy, customBy: S.customBy, ambiance: S.ambiance,
@@ -4483,7 +4671,7 @@ function saveProject(name) {
     else { const old = readStore().find((x) => x.id === S.projId); if (old && old.thumb) snap.thumb = old.thumb; }
   } catch {}
   const list = readStore().filter((x) => x.id !== S.projId); list.unshift(snap);
-  if (writeStore(list)) toast('Projet enregistré'); else toast('Mémoire du navigateur pleine : supprimez un ancien projet.');
+  if (writeStore(list)) { toast('Projet enregistré'); const sb = $('#saveBtn'); if (sb && sb.offsetParent) { const r = sb.getBoundingClientRect(); burst(r.left + r.width / 2, r.top + r.height / 2); } } else toast('Mémoire du navigateur pleine : supprimez un ancien projet.');
   if (S.step === 4) $('#appTitle b').textContent = S.projName;
 }
 $('#saveBtn').onclick = () => {
@@ -4533,7 +4721,7 @@ renderZones();
 show(-1);
 /* The build the phone is actually running, printed on the home screen. Three rounds were spent wondering
    whether a change had arrived at all; now the answer is on screen. */
-const BUILD = 'coteo-v22';
+const BUILD = 'coteo-v23';
 (() => { const t = $('#buildTag'); if (t) t.textContent = BUILD; })();
 // the first screen is ready: let the launch mark fade out rather than cut
 requestAnimationFrame(() => requestAnimationFrame(() => {

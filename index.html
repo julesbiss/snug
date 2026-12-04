@@ -30,6 +30,7 @@
 <link rel="apple-touch-startup-image" media="(device-width:320px) and (device-height:568px) and (-webkit-device-pixel-ratio:2) and (orientation:portrait)" href="icons/splash-640x1136.png">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="glass.css">
+<link rel="stylesheet" href="wow.css">
 </head>
 <body>
 <!-- Shown before the stylesheet and the fonts land, so the app never starts on a blank white page.
@@ -59,10 +60,15 @@
     <div class="homepg">
       <div class="hero3">
         <div class="herohead">
-          <h1>Votre meuble<br>sur mesure,<br>à partir d’une photo</h1>
+          <h1>Votre meuble<br><span class="hl">sur mesure</span>,<br>à partir d’une photo</h1>
           <p class="sublbl">Projet 01 · du mur au meuble</p>
         </div>
-        <img class="heroshot" src="previews/biblio.jpg" alt="" width="640" height="400">
+        <div class="heroviz" id="heroViz" aria-hidden="true">
+          <img class="heroshot on" src="previews/biblio.jpg" alt="" width="640" height="400">
+          <img class="heroshot" src="previews/tv.jpg" alt="" width="640" height="400">
+          <svg class="herocotes" id="heroCotes" viewBox="0 0 640 400" preserveAspectRatio="none"></svg>
+          <span class="herochip" id="heroChip"></span>
+        </div>
         <div class="herotxt">
           <p>Trois propositions chiffrées, la liste de courses et la notice de montage.</p>
           <button type="button" class="btn primary" id="homeNew"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Créer un meuble</button>
@@ -239,9 +245,11 @@
 <div class="sheet" id="cartSheet" hidden role="dialog" aria-label="Mon panier"></div>
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="loading" id="loading" hidden role="status" aria-live="polite">
+  <div class="ldgrid" aria-hidden="true"></div>
+  <div class="ldBlue" id="ldBlue" aria-hidden="true"></div>
   <div class="ldbox">
     <svg class="ldmark" width="56" height="56" viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path class="l1" d="M8 44h40"/><path class="l2" d="M12 44V16h32v28"/><path class="l3" d="M12 30h32M28 16v28"/></svg>
-    <b>Conception de votre meuble</b>
+    <b>Votre meuble prend forme</b>
     <ul><li>Lecture des cotes</li><li>Choix des caissons et des panneaux</li><li>Calcul des prix et de la notice</li></ul>
   </div>
 </div>
