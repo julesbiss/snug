@@ -3,7 +3,7 @@
 // Leroy Merlin and Castorama often block automated reads, in which case the app keeps its search link.
 
 export const config = { runtime: 'edge' };
-const BUILD = 'v42';   // shown by the hand check, so a stale answer from a cache or an older deploy is obvious
+const BUILD = 'v43';   // shown by the hand check, so a stale answer from a cache or an older deploy is obvious
 
 const fixEnc = (t) => { try { return /[\u00C2-\u00C5][\u0080-\u00BF]/.test(t) ? decodeURIComponent(escape(t)) : t; } catch { return t; } };
 const json = (body, status = 200, fresh = false) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': fresh ? 'no-store, max-age=0' : 'public, max-age=3600' } });
@@ -28,7 +28,7 @@ const pageHeaders = (ua) => ({
    que ce qu'elle a dans sa liste. On compare donc le nom trouve a la demande, mot a mot, et les
    chiffres — qui sont les cotes et les diametres — comptent double. En dessous du seuil, on ne propose
    pas de produit : le lien reste celui de la recherche, ce qui est honnete. */
-const MATCH_MIN = 0.55;
+const MATCH_MIN = 0.6;
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
   .replace(/[^a-z0-9]+/g, ' ')
   .replace(/(\d)(?=[a-z])/g, '$1 ').replace(/([a-z])(?=\d)/g, '$1 ')   // 4x40, 60x42x38, ep18 : des cotes collees aux lettres
@@ -40,11 +40,22 @@ const isNum = (w) => /^\d+$/.test(w);
 // et doit tomber juste : une vis de 4 n'est pas une cheville de 6.
 const near = (a, b) => (a >= 20 && b >= 20 && Math.abs(a - b) <= Math.max(1, a * .06))
   || (a >= 20 && (a * 10 === b || b * 10 === a));   // 250 x 60 annonce en cm chez l'un, en mm chez l'autre
-function matchScore(q, name) {
+const BRANDS = new Set(['ikea', 'castorama', 'leroy', 'merlin', 'goodhome', 'delinia', 'brico', 'depot']);
+const hasWord = (N, w) => N.includes(w) || (w.length > 4 && N.some((n) => n.startsWith(w.slice(0, Math.max(4, w.length - 2)))));
+function matchScore(q, name, need) {
   const Q = toks(q); if (!Q.length) return 0;
   const N = toks(name); if (!N.length) return 0;
   const set = new Set(N), nums = N.filter(isNum).map(Number);
   const qn = Q.filter(isNum).map(Number);
+  /* Le premier mot de la demande dit ce qu'est l'article — panneau, vis, pied, poignee, coulisse, caisson.
+     S'il manque au nom trouve, c'est un autre article, si proche que soit le reste : « panneau pin 18 mm »
+     ne finit plus sur un tasseau de pin, ni « pied de meuble » sur un « plateau de table ». */
+  const head = Q.find((w) => !isNum(w) && w.length >= 3 && !BRANDS.has(w));
+  if (head && !hasWord(N, head)) return 0;
+  /* Ce que la ligne exige (la hauteur d'un pied, la longueur d'une coulisse) doit etre ecrit dans le nom :
+     un article qui ne dit pas sa taille ne peut pas etre le bon a coup sur. */
+  const nn = toks(need).filter(isNum).map(Number);
+  if (nn.some((v) => !nums.some((n) => n === v || near(v, n) || near(n, v)))) return 0;
   /* Les cotes identifient le produit. Si le nom en porte et qu'une cote demandee n'y est pas, ce n'est pas
      le bon article, quels que soient les mots qui collent : c'est comme ca qu'une recherche de caisson
      finit sur la porte de la meme gamme. Si le nom n'en porte aucune, on juge sur les mots seuls. */
@@ -80,7 +91,7 @@ const nameFromUrl = (u) => {
 // without their reasons landing in each other's answer.
 const noLog = () => {};
 
-async function ikeaTry(q, want) {
+async function ikeaTry(q, want, need) {
   // two spellings of IKEA's search endpoint: the newer one with explicit parameters, then the bare one
   let d = null;
   for (const u of [`https://sik.search.blue.cdtapps.com/fr/fr/search-result-page?c=sr&v=20210322&types=PRODUCT&size=6&q=${encodeURIComponent(q)}`, `https://sik.search.blue.cdtapps.com/fr/fr/search-result-page?q=${encodeURIComponent(q)}&size=6`]) {
@@ -95,21 +106,21 @@ async function ikeaTry(q, want) {
     price: p.salesPrice && p.salesPrice.numeral, image: p.mainImageUrl || p.contextualImageUrl || '',
     url: p.pipUrl || '', ref: p.itemNoGlobal || p.itemNo || p.id || '' }));
   if (!all.length) return null;
-  const scored = all.map((c) => ({ ...c, score: matchScore(want || q, c.name) })).sort((a, b) => (b.score - a.score) || ((+a.price || 1e9) - (+b.price || 1e9)));
+  const scored = all.map((c) => ({ ...c, score: matchScore(want || q, c.name, need) })).sort((a, b) => (b.score - a.score) || ((+a.price || 1e9) - (+b.price || 1e9)));
   return scored[0].score >= MATCH_MIN ? scored[0] : null;
 }
 // IKEA: the exact wording first, then looser ones (sizes with spaces, then the range name alone)
-async function ikea(q) {
+async function ikea(q, log, need) {
   const tries = [q, q.replace(/(\d)x(?=\d)/g, '$1 x '), q.split(/\s+/).filter((w) => !/\d/.test(w)).slice(0, 2).join(' ')].filter((v, i, a) => v && a.indexOf(v) === i);
   // Les formulations plus larges servent a trouver la page ; la mesure, elle, reste celle de la demande d'origine.
-  for (const t of tries) { const f = await ikeaTry(t, q); if (f && f.url) return f; }
+  for (const t of tries) { const f = await ikeaTry(t, q, need); if (f && f.url) return f; }
   return null;
 }
 
 /* Lecture d'une page de recherche : on ramene plusieurs candidats, pas le premier venu, et c'est la
    mesure de correspondance qui tranche ensuite. Deux tentatives avec des empreintes differentes, le
    navigateur de bureau d'abord, parce que c'est ce que le mur anti-robot attend. */
-async function genericShop(base, searchUrl, q, linkRe, log = noLog) {
+async function genericShop(base, searchUrl, q, linkRe, log = noLog, need = '') {
   let r = null;
   for (const ua of [UA_DESK, UA]) {
     const tag = ua === UA_DESK ? 'desktop' : 'mobile';
@@ -140,15 +151,15 @@ async function genericShop(base, searchUrl, q, linkRe, log = noLog) {
   }
   if (!cands.length) return null;
   // Le meilleur nom gagne ; a correspondance egale, le moins cher.
-  const scored = cands.map((c) => ({ ...c, score: matchScore(q, c.name) })).sort((a, b) => (b.score - a.score) || ((+a.price || 1e9) - (+b.price || 1e9)));
+  const scored = cands.map((c) => ({ ...c, score: matchScore(need ? `${q} ${need}` : q, c.name, need) })).sort((a, b) => (b.score - a.score) || ((+a.price || 1e9) - (+b.price || 1e9)));
   const best = scored[0];
   if (best.score < MATCH_MIN) { log(`${cands.length} produits lus, aucun ne correspond (meilleur « ${String(best.name).slice(0, 60)} » à ${Math.round(best.score * 100)} %)`); return null; }
   return best;
 }
 const SHOPS = {
   ikea,
-  'leroy merlin': (q, log) => genericShop('https://www.leroymerlin.fr', (s) => `https://www.leroymerlin.fr/search?q=${encodeURIComponent(s)}`, q, /href="(\/produits\/[^"#?]+\.html)"/, log),
-  castorama: (q, log) => genericShop('https://www.castorama.fr', (s) => `https://www.castorama.fr/search?term=${encodeURIComponent(s)}`, q, /href="(\/[^"#?]+\/\d{8,}_CAFR\.prd)"/, log),
+  'leroy merlin': (q, log, need) => genericShop('https://www.leroymerlin.fr', (s) => `https://www.leroymerlin.fr/search?q=${encodeURIComponent(s)}`, q, /href="(\/produits\/[^"#?]+\.html)"/, log, need),
+  castorama: (q, log, need) => genericShop('https://www.castorama.fr', (s) => `https://www.castorama.fr/search?term=${encodeURIComponent(s)}`, q, /href="(\/[^"#?]+\/\d{8,}_CAFR\.prd)"/, log, need),
   // Candidates, only ever reached by the hand check below: the app never names these shops. Their search paths
   // are guesses, which is on purpose — a 404 means the door is open and the path is wrong (worth pursuing),
   // a 403 means the door is shut to a datacenter address whatever we send (not worth pursuing).
@@ -185,10 +196,10 @@ export default async function handler(req) {
     while (i < items.length) {
       const it = items[i++];
       const names = (Array.isArray(it.shops) ? it.shops : [it.shop]).map((x) => String(x || '').toLowerCase()).filter((x) => SHOPS[x]).slice(0, 4);
-      const q = String(it.q || '').slice(0, 120);
+      const q = String(it.q || '').slice(0, 120), need = String(it.need || '').slice(0, 40);
       if (!names.length || !q) { out.push({ k: it.k, found: null }); continue; }
       const tries = await Promise.all(names.map(async (name) => {
-        try { const f = await SHOPS[name](q); return f ? { ...f, shop: name } : null; } catch { return null; }
+        try { const f = await SHOPS[name](q, noLog, need); return f ? { ...f, shop: name } : null; } catch { return null; }
       }));
       const got = tries.filter(Boolean);
       /* La pertinence d'abord, le prix ensuite. L'inverse — le moins cher de toutes les boutiques — part

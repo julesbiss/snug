@@ -66,6 +66,9 @@ const FEET = [
   { id: 'roulettes', nom: 'Roulettes', shape: 'caster', mat: 'noir', prix: 6 },
   { id: 'socle', nom: 'Socle en retrait', shape: 'plinth', hidden: 1, inset: 60, prix: 4 },
   { id: 'plinthe', nom: 'Plinthe affleurante', shape: 'plinth', hidden: 1, inset: 0, prix: 4 }];
+// ce qu'on tape dans la recherche d'un site pour chaque pied : le nom du rayon, pas celui de notre pastille
+const FEET_Q = { carre_bois: 'pied de meuble carré bois', fuseau: 'pied de meuble fuseau bois', compas: 'pied de meuble compas bois', cylindre_laiton: 'pied de meuble laiton',
+  metal_noir: 'pied de meuble métal noir', epingle: 'pied épingle métal', roulettes: 'roulette pour meuble' };
 const HW = {
   A: { nom: 'Vis à bois 4 × 40 mm', rech: 'vis bois 4 x 40', pack: 200, pp: 9, unit: 'boîte de 200' },
   B: { nom: 'Vis à bois 4 × 16 mm', rech: 'vis bois 4 x 16', pack: 200, pp: 7, unit: 'boîte de 200' },
@@ -1805,7 +1808,7 @@ async function buildPdf(kind, p, cu) {
         if (det.length) { font('r', 7.8, C.mute); tx(det, M + 20, y + 4.6 + art.length * LH(9.4, 1.3)); }
         font('m', 9.4, C.ink); tx(eur(priceOf(l)), PW - M, y + 4.6, { align: 'right' });
         const url = linkOf(l);
-        if (url) { font('r', 7.4, C.acc); tx('Ouvrir →', PW - M, y + 9, { align: 'right' }); doc.link(M + 20, y, CW - 20, h, { url }); }
+        if (url) { const dest = linkShop(l); font('r', 7.4, C.acc); tx(dest !== (l.enseigne || 'le vendeur') ? `Chez ${dest} →` : 'Ouvrir →', PW - M, y + 9, { align: 'right' }); doc.link(M + 20, y, CW - 20, h, { url }); }
         y += h; hair(y - .8);
       });
       y += 3;
@@ -1922,7 +1925,7 @@ async function buildPdf(kind, p, cu) {
         font('m', 9.4, C.acc); tx(`${k + 1}`, M + 1, y + 3.5);
         font('r', 9.4, C.ink); tx(L, M + 7, y + 3.5, { lineHeightFactor: 1.35 }); y += L.length * LH(9.4, 1.35) + 1.6;
       });
-      st.links.forEach((l) => { need(6); font('b', 8.8, C.acc); tx(l.label + ' →', M + 7, y + 3.8); doc.link(M + 7, y, W(l.label) + 6, 5, { url: l.url }); y += 5.5; });
+      st.links.forEach((l) => { need(6); font('b', 8.8, C.acc); tx(l.label + ' →', M + 7, y + 3.8); doc.link(M + 7, y, W(l.label) + 6, 5, { url: refLink(l) }); y += 5.5; });
       y += 4; if (i < N.steps.length - 1 && y < BOT - 30) { hair(y, M, PW - M); y += 6; }
     });
     S.nstep = keep; if (S.pane === 'notice') renderNotice();
@@ -2645,7 +2648,7 @@ function noticeFor(p, cu) {
     } else {
       st({ title: 'Monter les caissons', add: cais, explode: [0, 0, 0], tools: ['Visseuse', 'Marteau'],
         text: cais.map((c) => `Montez le caisson ${c.code} « ${c.nom} » en suivant sa notice d’origine, sans fixer les façades.`).concat(['Gardez les vis et taquets fournis avec chaque caisson : ils ne sont pas comptés dans la quincaillerie ci-dessous.']),
-        links: cais.filter((c) => c.ref).map((c) => ({ label: `Notice et fiche : ${c.ref}`, url: shopUrl(/ikea/i.test(c.ref) ? 'IKEA' : (/castorama/i.test(c.ref) ? 'Castorama' : 'Leroy Merlin'), c.ref) })) });
+        links: cais.filter((c) => c.ref).map((c) => ({ label: `Notice et fiche : ${c.ref}`, ref: c.ref, url: shopUrl(/ikea/i.test(c.ref) ? 'IKEA' : (/castorama/i.test(c.ref) ? 'Castorama' : 'Leroy Merlin'), c.ref) })) });
       if (cais.length > 1) {
         const q = (cais.length - 1) * 4; H('V', q);
         st({ title: 'Assembler les caissons entre eux', explode: null, hw: [['V', q]], tools: ['Perceuse', 'Foret bois 5 mm', 'Serre-joints'],
@@ -2795,12 +2798,14 @@ function shopUrl(enseigne, q) {
   // Straight to the shop's own site: its search page, already filled with the article. (A real product page replaces
   // this link whenever api/products finds one.) Sizes like "250 x 60" are dropped: shop searches choke on them.
   const e = (enseigne || '').toLowerCase();
-  const words = String(q || '').replace(/IKEA |Leroy Merlin |Castorama |But /gi, '').trim();
-  const plain = encodeURIComponent(words.replace(/\b\d{2,}\s*[x×]\s*\d{2,}(?:\s*[x×]\s*\d{2,})?\s*(?:cm|mm)?(?=\s|$)/gi, ' ').replace(/\s+/g, ' ').trim() || words);
-  if (e.includes('ikea')) return 'https://www.ikea.com/fr/fr/search/?q=' + encodeURIComponent(words);
+  // « 60 × 40 × 64 cm » s'ecrit « 60x40x64 » dans les noms d'articles IKEA : c'est ainsi que leur recherche le retrouve
+  const words = String(q || '').replace(/\b(IKEA|Leroy Merlin|Castorama|But)\s+/gi, '').replace(/(\d)\s*[x×]\s*(?=\d)/g, '$1x').replace(/\s+/g, ' ').trim();
+  const plain = encodeURIComponent(words.replace(/\b\d{2,}x\d{2,}(?:x\d{2,})?\s*(?:cm|mm)?(?=\s|$)/gi, ' ').replace(/\s+/g, ' ').trim() || words);
+  if (e.includes('ikea')) return 'https://www.ikea.com/fr/fr/search/?q=' + encodeURIComponent(words.replace(/\s*cm\b/gi, ''));
   if (e.includes('leroy')) return 'https://www.leroymerlin.fr/search?q=' + plain;
   if (e.includes('casto')) return 'https://www.castorama.fr/search?term=' + plain;
-  return 'https://www.google.com/search?q=' + encodeURIComponent(e.includes('but') ? `${words} site:but.fr` : `${enseigne || ''} ${words}`.trim());
+  if (/^but\b/.test(e)) return 'https://www.but.fr/Common/Search/SearchProductsList?KeyWords=' + plain;
+  return 'https://www.google.com/search?q=' + encodeURIComponent(`${enseigne || ''} ${words}`.trim());
 }
 function hwName(c, cu) { if (c === 'H') { const h = handleById(cu.poignee); return `Poignée ${h.nom}, ${hfinById(cu.hfin).nom.toLowerCase()}`; } if (c === 'I') return `Pied ${feetById(cu.pieds).nom.toLowerCase()}`; return (HW[c] || {}).nom || c; }
 /* Materials bought by the sheet or by the board: estimated from the parts of the notice, so they follow the plan and the finishes */
@@ -2833,7 +2838,7 @@ function materialLines(p, cu, N, mg) {
   // Les façades d'une gamme du commerce s'achètent toutes faites, pas en panneau à découper.
   if (fronts.length && p.systeme) {
     const m2 = fronts.reduce((a, x) => a + faceArea(x.box), 0);
-    out.push({ qte: fronts.length, article: `Façades ${p.systeme.nom} (portes et tiroirs)`, enseigne: p.systeme.shop, recherche: `${p.systeme.nom.replace(/^IKEA\s+/, '')} façade`, detail: 'aux tailles des caissons, à recouper si besoin', prix: Math.max(fronts.length * 15, m2 * p.systeme.front) });
+    out.push({ qte: fronts.length, article: `Façades ${p.systeme.nom} (portes et tiroirs)`, enseigne: p.systeme.shop, recherche: p.systeme.fq || `${p.systeme.nom.replace(/^(IKEA|Castorama|Leroy Merlin)\s+/, '')} porte`, detail: 'aux tailles des caissons, à recouper si besoin', prix: Math.max(fronts.length * 15, m2 * p.systeme.front) });
   }
   /* Le nombre de panneaux vient du calepinage, pas d'une surface majorée de 20 % : c'est le seul chiffre
      qui tienne à la caisse. Une estimation à la surface annonce deux panneaux là où les pièces, posées
@@ -2978,10 +2983,18 @@ function linesFor(i) {
   const N = noticeFor(p, cu), h = handleById(cu.poignee), feet = feetById(cu.pieds);
   out.push(...materialLines(p, cu, N, mg));
   if (N.hw.H && h.prix > 0) out.push({ qte: N.hw.H, article: hwName('H', cu), enseigne: mg, recherche: `poignée meuble ${h.nom} ${hfinById(cu.hfin).nom}`, detail: 'votre choix, repère H', prix: N.hw.H * h.prix });
-  if (N.hw.I) out.push({ qte: N.hw.I, article: hwName('I', cu), enseigne: mg, recherche: `pied meuble ${feet.nom}`, detail: 'votre choix, repère I', prix: N.hw.I * feet.prix });
+  /* Un pied de meuble, de la bonne hauteur : chercher « pied meuble fuseau bois » remontait aussi des pieds de
+     table de 70 cm. La hauteur part a l'API (« need ») pour verifier la fiche, mais pas dans la recherche du
+     site, qui renverrait trop peu de resultats. */
+  const legH = Math.max(0, ...p.modules.map((m) => num(m.pieds_mm)));
+  if (N.hw.I) out.push({ qte: N.hw.I, article: hwName('I', cu) + (legH && feet.id !== 'roulettes' ? `, ${dim(legH)} de haut` : ''), enseigne: mg, recherche: FEET_Q[feet.id] || `pied de meuble ${feet.nom}`,
+    need: legH && feet.id !== 'roulettes' ? `${legH} mm` : '', detail: 'votre choix, repère I', prix: N.hw.I * feet.prix });
   if (feet.hidden && N.parts.some((x) => x.role === 'plinthe')) out.push({ qte: 1, article: 'Tablette bois 18 mm pour la plinthe', enseigne: mg, recherche: 'tablette bois 18 mm 250 x 20', detail: 'découpe en magasin', prix: 15 });
+  // des coulisses de la longueur du tiroir : la profondeur du meuble moins le dos et un jeu, par pas de 50 mm
+  const slide = clamp(Math.floor((Math.min(...p.modules.map((m) => num(m.profondeur_mm) || 400)) - 40) / 50) * 50, 250, 600);
   Object.keys(HW).forEach((c) => { const q = N.hw[c]; if (!q) return; const it = HW[c]; const packs = Math.ceil(q / it.pack);
-    out.push({ qte: packs, article: `${it.nom}, ${it.unit}`, enseigne: mg, recherche: it.rech, detail: `repère ${c} · ${q} nécessaire${q > 1 ? 's' : ''}`, prix: packs * it.pp }); });
+    const g = c === 'G';
+    out.push({ qte: packs, article: g ? `Coulisses de tiroir à billes ${slide} mm (paire)` : `${it.nom}, ${it.unit}`, enseigne: mg, recherche: it.rech, need: g ? `${slide} mm` : '', detail: `repère ${c} · ${q} nécessaire${q > 1 ? 's' : ''}`, prix: packs * it.pp }); });
   const allCais = p.modules.every((m) => m.fabrication === 'caissons');
   const used = new Map(); [['structure', 'structure'], ['plateau', 'plateau'], ['facades', 'façades']].forEach(([k, lab]) => {
     if (k === 'structure' && allCais) return; if (k === 'facades' && p.systeme) return; if (k === 'facades' && !N.parts.some((x) => x.role === 'facade')) return;
@@ -3210,12 +3223,12 @@ function renderList() {
       const shop = pr.shop ? SHOP_NAMES[pr.shop] || pr.shop : '';
       pn.textContent = [pr.name, pr.price ? `${eur(+pr.price)} pièce` : '', shop && !new RegExp(shop, 'i').test(it.enseigne || '') ? `moins cher chez ${shop}` : ''].filter(Boolean).join(' · ');
       b.appendChild(pn); }
-    const l = document.createElement('a'); l.href = linkOf(it); l.target = '_blank'; l.rel = 'noopener'; l.textContent = pr && pr.url ? `Voir le produit chez ${it.enseigne} ↗` : `Chercher chez ${it.enseigne || 'le vendeur'} ↗`; b.appendChild(l);
+    const l = document.createElement('a'); l.href = linkOf(it); l.target = '_blank'; l.rel = 'noopener'; l.textContent = pr && pr.url ? `Voir le produit chez ${linkShop(it)} ↗` : `Chercher chez ${it.enseigne || 'le vendeur'} ↗`; b.appendChild(l);
     const c = document.createElement('td'); c.className = 'n'; c.textContent = eur(priceOf(it)); if (pr && +pr.price > 0 && priceOf(it) !== num(it.prix)) c.title = 'Prix du magasin';
     tr.append(a, b, c); tb.appendChild(tr);
   });
   loadProducts(lines);
-  const want = lines.filter((it) => /ikea|leroy|casto|brico/i.test(it.enseigne || '') && !isService(it)), got = want.filter((it) => productOf(it)).length;
+  const want = lines.filter((it) => /ikea|leroy|casto/i.test(it.enseigne || '') && !isService(it)), got = want.filter((it) => productOf(it)).length;
   const shops = [...new Set(want.filter((it) => !productOf(it)).map((it) => it.enseigne))].filter(Boolean);
   $('#pPhotos').textContent = !want.length ? ''
     : prodBusy && !got ? 'Recherche des photos et des fiches produits…'
@@ -3491,10 +3504,17 @@ function syncBudgetPick() {
 $('#budgetVal').addEventListener('input', (e) => { const v = Math.round(num(e.target.value)); S.budget = v >= 50 ? Math.min(v, 1e6) : 0; syncBudgetPick(); });
 
 /* Real products for the list (photo, name, price, direct page), found by api/products and kept in this browser. */
-const PKEY = 'snug.products.v2'; let PROD = {}; try { PROD = JSON.parse(localStorage.getItem(PKEY) || '{}') || {}; } catch { PROD = {}; }
+/* v3 : les correspondances trouvees avant que l'API verifie l'article (v41 et avant prenaient le premier
+   produit de la page) restaient dans le telephone pour toujours, et continuaient d'ouvrir un autre article.
+   On repart d'une memoire propre, et une fiche trouvee se reverifie au bout d'une semaine. */
+const PKEY = 'snug.products.v3'; try { localStorage.removeItem('snug.products.v2'); } catch {}
+let PROD = {}; try { PROD = JSON.parse(localStorage.getItem(PKEY) || '{}') || {}; } catch { PROD = {}; }
 const SHOP_NAMES = { ikea: 'IKEA', castorama: 'Castorama', 'leroy merlin': 'Leroy Merlin', 'brico depot': 'Brico Dépôt' };
-const pkey = (it) => `${(it.enseigne || '').toLowerCase()}|${String(it.recherche || it.article).toLowerCase()}`;
-const productOf = (it) => { const v = PROD[pkey(it)]; return v && v.found ? v.found : null; };
+const pkey = (it) => `${(it.enseigne || '').toLowerCase()}|${String(it.recherche || it.article).toLowerCase()}${it.need ? '|' + it.need : ''}`;
+// la fiche d'un article, si elle vient d'une enseigne permise par le profil (on a pu en changer depuis)
+const productOf = (it) => { const v = PROD[pkey(it)], f = v && v.found; return f && (!f.shop || shopsFor(it).includes(f.shop)) ? f : null; };
+// le nom de l'enseigne ou mene vraiment le lien : celle de la fiche trouvee, sinon celle de la ligne
+const linkShop = (it) => { const f = productOf(it); return (f && f.url && f.shop && (SHOP_NAMES[f.shop] || f.shop)) || it.enseigne || 'le vendeur'; };
 /* The shown price is the shop's own as soon as we have it: estimates were only ever a stand-in. A figure far
    off the estimate means the search landed on the wrong article, so the estimate is kept rather than a wrong
    price — and the line says which it is. */
@@ -3505,19 +3525,33 @@ function priceOf(it) {
   return r >= .3 && r <= 3 ? Math.round(real * q * 100) / 100 : num(it.prix);
 }
 const linkOf = (it) => { const p = productOf(it); return p && p.url ? p.url : shopUrl(it.enseigne, it.recherche); };
+// le lien « notice et fiche » d'un caisson ouvre la meme fiche que sa ligne dans la liste de courses
+const refLink = (l) => { if (!l.ref) return l.url; const it = linesFor(S.active).find((x) => x.article === l.ref); return it ? linkOf(it) : l.url; };
 let prodBusy = false;
 /* A cabinet with a reference exists at one shop only; a panel, a screw or a hinge exists everywhere, so
    every readable shop is asked and the cheapest answer is kept. */
-const shopsFor = (it) => (/ikea/i.test(it.enseigne || '') ? ['ikea'] : ['castorama', 'leroy merlin', 'brico depot']);
+/* Ou chercher la fiche d'un article : chez IKEA pour un article IKEA ; sinon chez l'enseigne de la ligne, et
+   chez l'autre seulement si le profil l'autorise (cochee, ou « mélange »). Brico Depot n'est plus interroge :
+   son adresse de recherche n'a jamais ete verifiee, et un lien vers une enseigne qu'on n'a pas choisie, qui
+   plus est sur un article devine, est exactement un « lien pas bon ». */
+const SHOP_KEY = { 'Leroy Merlin': 'leroy merlin', Castorama: 'castorama' };
+const shopsFor = (it) => {
+  if (/ikea/i.test(it.enseigne || '')) return ['ikea'];
+  const own = /leroy/i.test(it.enseigne || '') ? 'leroy merlin' : /casto/i.test(it.enseigne || '') ? 'castorama' : null;
+  const mix = S.shops && S.shops.has('Autoriser le mélange');
+  const ok = ['castorama', 'leroy merlin'].filter((k) => k === own || mix || [...(S.shops || [])].some((x) => SHOP_KEY[x] === k));
+  return ok.length ? ok : ['castorama'];
+};
 const isService = (it) => /^service\b|d[ée]coupe des panneaux/i.test(`${it.recherche} ${it.article}`);
 async function loadProducts(lines) {
-  const want = lines.filter((it) => /ikea|leroy|casto|brico/i.test(it.enseigne || '') && !isService(it) && !(PROD[pkey(it)] && (PROD[pkey(it)].found || Date.now() - PROD[pkey(it)].at < 6e5)));
+  const fresh = (v) => v && Date.now() - v.at < (v.found ? 7 * 864e5 : 6e5);   // une fiche trouvee vaut une semaine, un echec dix minutes
+  const want = lines.filter((it) => /ikea|leroy|casto/i.test(it.enseigne || '') && !isService(it) && !fresh(PROD[pkey(it)]));
   // apres un echec (service indisponible, pas de reseau), on attend avant de redemander : sinon chaque
   // affichage de la liste relancait la recherche, qui echouait et reaffichait la liste, une dizaine de fois
   // par seconde — la page clignotait, les boutons fuyaient sous le doigt, la batterie y passait
   if (!want.length || prodBusy || Date.now() < (S.prodRetry || 0)) return; prodBusy = true;
   try {
-    const res = await fetch('api/products', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items: want.map((it) => ({ k: pkey(it), shops: shopsFor(it), q: String(it.recherche || it.article).replace(/^(IKEA|Leroy Merlin|Castorama|Brico D[ée]p[ôo]t)\s+/i, '') })) }) });
+    const res = await fetch('api/products', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items: want.map((it) => ({ k: pkey(it), shops: shopsFor(it), q: String(it.recherche || it.article).replace(/^(IKEA|Leroy Merlin|Castorama|Brico D[ée]p[ôo]t)\s+/i, ''), need: it.need || '' })) }) });
     if (!res.ok) { S.prodFail = true; S.prodRetry = Date.now() + 90000; return; } const d = await res.json(); S.prodRetry = 0; S.prodFail = !(d.results || []).some((r) => r.found);
     (d.results || []).forEach((r) => { PROD[r.k] = { found: r.found, at: Date.now() }; });
     try { localStorage.setItem(PKEY, JSON.stringify(PROD)); } catch {}
@@ -3549,7 +3583,7 @@ function renderCart() {
       <p class="mono small xstep">${escH(sh)} · article ${inShop.indexOf(cur) + 1} / ${inShop.length}${shops.length > 1 ? ` · magasin ${shops.indexOf(sh) + 1} / ${shops.length}` : ''}</p>
       <div class="xrow">${p && p.image ? `<img src="${escH(p.image)}" alt="" referrerpolicy="no-referrer">` : '<i></i>'}<div class="ct"><b>${escH(cur.article)}</b>${p && p.name ? `<span>${escH(p.name)}</span>` : ''}<span>${eur(cur.prix)}${p && p.ref ? ' · réf. ' + escH(p.ref) : ''}</span></div></div>
       <div class="xqty"><span>Quantité à ajouter</span><b>${cur.qte}</b></div>
-      <a class="btn primary xopen" id="xOpen" href="${escH(linkOf(cur))}" target="_blank" rel="noopener">${p && p.url ? 'Ouvrir le produit' : 'Chercher le produit'} chez ${escH(sh)} ↗</a>
+      <a class="btn primary xopen" id="xOpen" href="${escH(linkOf(cur))}" target="_blank" rel="noopener">${p && p.url ? 'Ouvrir le produit' : 'Chercher le produit'} chez ${escH(p && p.url ? linkShop(cur) : sh)} ↗</a>
       <p class="muted small">Sur le site, touchez « Ajouter au panier »${cur.qte > 1 ? ` avec la quantité ${cur.qte}` : ''}, puis revenez ici : COTEO coche l’article et prépare le suivant.</p>
       <div class="xsub"><button type="button" class="btn ghost sm" id="xDone">Déjà ajouté</button><button type="button" class="btn ghost sm" id="xSkip">Passer cet article</button></div>
       ${cartUndo ? `<p class="xundo">✓ ${escH(cartUndo.name)} coché <button type="button" id="xUndo">Annuler</button></p>` : ''}
@@ -3598,7 +3632,7 @@ window.addEventListener('pageshow', cartBack);
 $('#cartBtn').onclick = () => { cartUndo = null; renderCart(); $('#cartSheet').scrollTop = 0; };
 $('#copyBtn').onclick = async () => {
   const p = currentProp(); if (!p) return;
-  const txt = `${projectName()} · ${p.nom}\n` + linesFor(S.active).map((it) => `${it.qte}× ${it.article} (${it.enseigne}) ${eur(priceOf(it))}\n   ${shopUrl(it.enseigne, it.recherche)}`).join('\n');
+  const txt = `${projectName()} · ${p.nom}\n` + linesFor(S.active).map((it) => `${it.qte}× ${it.article} (${linkShop(it)}) ${eur(priceOf(it))}\n   ${linkOf(it)}`).join('\n');
   try { await navigator.clipboard.writeText(txt); $('#copyBtn').textContent = 'Copiée'; } catch { $('#copyBtn').textContent = 'Copie impossible'; }
   setTimeout(() => { $('#copyBtn').textContent = 'Copier'; }, 1800);
 };
@@ -4536,7 +4570,7 @@ function declutter(list, full, small) {
 /* ---- ready-made cabinets: the same catalogue the engine used, so a pulled handle can only land on
    sizes that really exist in the shop, and the shopping list is rewritten to match ---- */
 const CT = 18;
-const caisRef = (sys, w, h) => `${sys.nom} caisson ${Math.round(w / 10)} x ${Math.round(sys.depth / 10)} x ${Math.round(h / 10)} cm`;
+const caisRef = (sys, w, h) => `${sys.nom}${/caisson/i.test(sys.nom) ? '' : ' caisson'} ${Math.round(w / 10)} x ${Math.round(sys.depth / 10)} x ${Math.round(h / 10)} cm`;
 function caisSys(m) {
   const refs = (m.colonnes || []).map((c) => (c && c.ref) || '').filter(Boolean); if (!refs.length) return null;
   return ((ENG && ENG.SYSTEMS) || []).find((s) => refs.some((r) => r.indexOf(s.nom) === 0)) || null;
@@ -4604,7 +4638,7 @@ function caissonLines(p) {
   });
   return [...g.entries()].map(([art, e]) => { const d = Math.round(e.sys.depth / 10), w = Math.round(e.w / 10), h = Math.round(e.h / 10);
     return { qte: e.n, article: art, enseigne: e.sys.shop, detail: 'caisson du commerce',
-      recherche: `${e.sys.nom.replace(/^(IKEA|Castorama|Leroy Merlin)\s+/, '')} ${w}x${d}x${h}`,
+      recherche: `${e.sys.q || e.sys.nom.replace(/^(IKEA|Castorama|Leroy Merlin)\s+/, '')} ${w}x${d}x${h}`,
       prix: e.prix }; });
 }
 
@@ -5339,7 +5373,7 @@ function renderNotice() {
     if (st.hw.length) tg.appendChild(tagsRow('Quincaillerie', st.hw.map(([c, q]) => `${q} × ${c} · ${hwName(c, cu)}`), 'hw'));
     if (st.tools.length) tg.appendChild(tagsRow('Outils', st.tools));
     const ol = $('#sInstr'); ol.innerHTML = ''; st.text.forEach((t) => { const li = document.createElement('li'); li.textContent = t; ol.appendChild(li); });
-    const lk = $('#sLinks'); lk.innerHTML = ''; st.links.forEach((l) => { const a = document.createElement('a'); a.href = l.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = l.label + ' ↗'; lk.appendChild(a); lk.appendChild(document.createElement('br')); });
+    const lk = $('#sLinks'); lk.innerHTML = ''; st.links.forEach((l) => { const a = document.createElement('a'); a.href = refLink(l); a.target = '_blank'; a.rel = 'noopener'; a.textContent = l.label + ' ↗'; lk.appendChild(a); lk.appendChild(document.createElement('br')); });
     $('#sPrev').disabled = S.nstep === 0; $('#sNext').disabled = S.nstep >= N.steps.length - 1;
     renderStep();
   } else if (S.ntab === 'cut') {
@@ -5446,7 +5480,7 @@ renderZones();
 show(-1);
 /* The build the phone is actually running, printed on the home screen. Three rounds were spent wondering
    whether a change had arrived at all; now the answer is on screen. */
-const BUILD = 'coteo-v26';
+const BUILD = 'coteo-v27';
 (() => { const t = $('#buildTag'); if (t) t.textContent = BUILD; })();
 // the first screen is ready: let the launch mark fade out rather than cut
 requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -5455,7 +5489,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
 if (new URLSearchParams(location.search).has('debug')) window.COTEO_DEBUG = { E, S, PH, T, setPhoto, zonePose, ACC, renderResult, generate, drawPhotoView, cellOp, renderCell, linesFor, caisFit, caisSys, caissonLines, frontsOf, layoutModule, noticeFor, zonePt, zonesAroundObstacles, makePdf, cutPlans, renderNotice, renderCut, setUnit,
   // pour la campagne de tests aleatoires
   initCustom, elevationSVG, innerPieces, cellRules, cellCtx, FIN, HANDLES, HFIN, FEET, SHEETS, nestPieces, applyObstacleResults, refreshAll, renderList,
-  realRowHeights, realColWidths, gripFit, gripFloor, gripCeil, gripLims, gripSizes, fitSizes, sepTarget, rowLims, colLims, caseLim, renderWarn, overflowNotes, MIN_CASE, MIN_COL, PANEL_MAX, heroCotes, fitCustom, fitAll, pickBudgetActive, renderBudget, totalOf, planIdea, cutSVG, placeLabels, elevationPrims, liveCotes, frame, fitRadius, stageBand, setFull, SHAPES, applyShape, zonesFromShape, rectZone, OBS, curItems, currentProp, renderDims, caisState, caisFit, unmark, dim };
+  realRowHeights, realColWidths, gripFit, gripFloor, gripCeil, gripLims, gripSizes, fitSizes, sepTarget, rowLims, colLims, caseLim, renderWarn, overflowNotes, MIN_CASE, MIN_COL, PANEL_MAX, heroCotes, fitCustom, fitAll, pickBudgetActive, renderBudget, totalOf, planIdea, cutSVG, placeLabels, elevationPrims, linkOf, shopUrl, shopsFor, linkShop, liveCotes, frame, fitRadius, stageBand, setFull, SHAPES, applyShape, zonesFromShape, rectZone, OBS, curItems, currentProp, renderDims, caisState, caisFit, unmark, dim };
 /* Developer hook used to render the preview pictures of the project cards: ?shot=tv */
 (function () {
   const id = new URLSearchParams(location.search).get('shot'); if (!id) return;

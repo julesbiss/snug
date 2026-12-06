@@ -102,23 +102,23 @@ const PP = {
 
 /* ---------- caissons sold ready-made (dimensions and prices are estimates, links search the shop) ---------- */
 const SYSTEMS = [
-  { id: 'besta', nom: 'IKEA BESTÅ', shop: 'IKEA', depth: 400, legs: 1, wall: 1, projects: ['tv', 'biblio', 'bureau', 'autre', 'escalier'],
+  { id: 'besta', nom: 'IKEA BESTÅ', q: 'BESTÅ caisson', fq: 'BESTÅ porte', shop: 'IKEA', depth: 400, legs: 1, wall: 1, projects: ['tv', 'biblio', 'bureau', 'autre', 'escalier'],
     sizes: [[600, 380], [600, 640], [600, 1280], [600, 1920], [1200, 380], [1200, 640]], k: [15, 0.00009], shelf: 10, front: 60 },
-  { id: 'eket', nom: 'IKEA EKET', shop: 'IKEA', depth: 350, legs: 1, wall: 1, projects: ['tv', 'biblio', 'escalier', 'autre'],
+  { id: 'eket', nom: 'IKEA EKET', q: 'EKET élément', fq: 'EKET élément avec porte', shop: 'IKEA', depth: 350, legs: 1, wall: 1, projects: ['tv', 'biblio', 'escalier', 'autre'],
     sizes: [[350, 350], [700, 350], [1050, 350], [700, 700], [1050, 700]], k: [8, 0.00011], shelf: 8, front: 55 },
-  { id: 'billy', nom: 'IKEA BILLY', shop: 'IKEA', depth: 280, legs: 0, wall: 0, projects: ['biblio'],
+  { id: 'billy', nom: 'IKEA BILLY', q: 'BILLY bibliothèque', fq: 'OXBERG porte', shop: 'IKEA', depth: 280, legs: 0, wall: 0, projects: ['biblio'],
     sizes: [[400, 1060], [800, 1060], [400, 2020], [800, 2020], [400, 2370], [800, 2370]], k: [12, 0.00003], shelf: 8, front: 50 },
-  { id: 'pax', nom: 'IKEA PAX', shop: 'IKEA', depth: 580, legs: 0, wall: 0, projects: ['dressing'],
+  { id: 'pax', nom: 'IKEA PAX', q: 'PAX caisson armoire', fq: 'PAX porte', shop: 'IKEA', depth: 580, legs: 0, wall: 0, projects: ['dressing'],
     sizes: [[500, 2010], [750, 2010], [1000, 2010], [500, 2360], [750, 2360], [1000, 2360]], k: [30, 0.000045], shelf: 12, front: 55 },
-  { id: 'platsa', nom: 'IKEA PLATSA', shop: 'IKEA', depth: 420, legs: 1, wall: 1, projects: ['escalier', 'dressing', 'autre', 'tv'],
+  { id: 'platsa', nom: 'IKEA PLATSA', q: 'PLATSA caisson', fq: 'PLATSA porte', shop: 'IKEA', depth: 420, legs: 1, wall: 1, projects: ['escalier', 'dressing', 'autre', 'tv'],
     sizes: [[400, 400], [600, 400], [800, 400], [600, 600], [800, 600], [600, 1200], [800, 1200], [600, 1800], [800, 1800]], k: [15, 0.00007], shelf: 10, front: 55 },
-  { id: 'atomia', nom: 'Castorama GoodHome Atomia', shop: 'Castorama', depth: 580, legs: 0, wall: 0, projects: ['dressing', 'escalier'],
+  { id: 'atomia', nom: 'Castorama GoodHome Atomia', q: 'caisson dressing GoodHome Atomia', fq: 'porte dressing GoodHome Atomia', shop: 'Castorama', depth: 580, legs: 0, wall: 0, projects: ['dressing', 'escalier'],
     sizes: [[500, 1875], [750, 1875], [1000, 1875], [500, 2250], [750, 2250], [1000, 2250]], k: [35, 0.00004], shelf: 12, front: 50 },
-  { id: 'goodhome', nom: 'Castorama GoodHome caisson bas', shop: 'Castorama', depth: 570, legs: 1, plinth: 1, wall: 0, projects: ['bureau', 'escalier', 'autre'],
+  { id: 'goodhome', nom: 'Castorama GoodHome caisson bas', q: 'caisson bas cuisine GoodHome', fq: 'façade cuisine GoodHome', shop: 'Castorama', depth: 570, legs: 1, plinth: 1, wall: 0, projects: ['bureau', 'escalier', 'autre'],
     sizes: [[300, 720], [400, 720], [500, 720], [600, 720], [800, 720], [1000, 720]], k: [28, 0.00005], shelf: 9, front: 50 },
-  { id: 'delinia', nom: 'Leroy Merlin Delinia ID caisson bas', shop: 'Leroy Merlin', depth: 560, legs: 1, plinth: 1, wall: 0, projects: ['escalier', 'autre', 'bureau'],
+  { id: 'delinia', nom: 'Leroy Merlin Delinia ID caisson bas', q: 'caisson bas cuisine Delinia ID', fq: 'façade cuisine Delinia ID', shop: 'Leroy Merlin', depth: 560, legs: 1, plinth: 1, wall: 0, projects: ['escalier', 'autre', 'bureau'],
     sizes: [[300, 768], [400, 768], [450, 768], [600, 768], [800, 768]], k: [30, 0.00005], shelf: 9, front: 55 },
-  { id: 'metod', nom: 'IKEA METOD élément mural', shop: 'IKEA', depth: 370, legs: 0, wall: 1, wallOnly: 1, projects: ['autre', 'escalier', 'bureau', 'tv'],
+  { id: 'metod', nom: 'IKEA METOD élément mural', q: 'METOD élément mural', fq: 'porte METOD', shop: 'IKEA', depth: 370, legs: 0, wall: 1, wallOnly: 1, projects: ['autre', 'escalier', 'bureau', 'tv'],
     sizes: [[400, 400], [600, 400], [800, 400], [400, 600], [600, 600], [800, 600], [400, 800], [600, 800], [800, 800], [400, 1000], [600, 1000]], k: [18, 0.00005], shelf: 9, front: 55 },
 ];
 const PREF = {
@@ -510,10 +510,10 @@ function buildVariant(ctx, vi) {
     const k = c.ref; const g = group.get(k) || { qte: 0, sys: c._sys, w: c._w, h: c._h, shelves: 0 }; g.qte++; g.shelves += Math.max(0, c.cases.length - 1); group.set(k, g);
   }));
   group.forEach((g, ref) => {
-    liste.push({ qte: g.qte, article: ref, enseigne: g.sys.shop, recherche: `${g.sys.nom.replace(/^(IKEA|Castorama|Leroy Merlin)\s+/, '')} ${cm(g.w)}x${cm(g.sys.depth)}x${cm(g.h)}`, detail: 'caisson du commerce', prix: g.qte * sysPrice(g.sys, g.w, g.h) });
+    liste.push({ qte: g.qte, article: ref, enseigne: g.sys.shop, recherche: `${g.sys.q || g.sys.nom.replace(/^(IKEA|Castorama|Leroy Merlin)\s+/, '')} ${cm(g.w)}x${cm(g.sys.depth)}x${cm(g.h)}`, detail: 'caisson du commerce', prix: g.qte * sysPrice(g.sys, g.w, g.h) });
   });
   const shelvesBy = new Map(); group.forEach((g) => { if (g.shelves) shelvesBy.set(g.sys, (shelvesBy.get(g.sys) || 0) + g.shelves); });
-  shelvesBy.forEach((n, s) => liste.push({ qte: n, article: `Tablette supplémentaire ${s.nom}`, enseigne: s.shop, recherche: `${s.nom.replace(/^(IKEA|Castorama|Leroy Merlin)\s+/, '')} tablette`, detail: 'à la largeur des caissons', prix: n * s.shelf }));
+  shelvesBy.forEach((n, s) => liste.push({ qte: n, article: `Tablette supplémentaire ${s.nom}`, enseigne: s.shop, recherche: `${s.nom.replace(/^(IKEA|Castorama|Leroy Merlin)\s+/, '').replace(/\s+caisson.*$/i, '')} tablette`, detail: 'à la largeur des caissons', prix: n * s.shelf }));
 
   // text
   const placed = mods.flatMap((m) => m._slots);
@@ -535,7 +535,7 @@ function buildVariant(ctx, vi) {
 
   return {
     nom: NOMS[vi], resume, duree, difficulte, enseignes: [], magasin: ctx.magasin,
-    tv: ctx.project === 'tv' && num(ctx.items.tv) > 0, finitions: fin, systeme: allCais && vi === 0 && sysUsed.length === 1 ? { nom: sysUsed[0], shop: mods[0].colonnes.find((c) => c._sys)._sys.shop, front: mods[0].colonnes.find((c) => c._sys)._sys.front } : null,
+    tv: ctx.project === 'tv' && num(ctx.items.tv) > 0, finitions: fin, systeme: allCais && vi === 0 && sysUsed.length === 1 ? { nom: sysUsed[0], shop: mods[0].colonnes.find((c) => c._sys)._sys.shop, front: mods[0].colonnes.find((c) => c._sys)._sys.front, fq: mods[0].colonnes.find((c) => c._sys)._sys.fq } : null,
     modules: mods.map(clean), liste, attention: [...new Set(notes)].join(' '), caissonFix,
   };
 }
@@ -580,7 +580,7 @@ function layoutAll(ctx, vi, specs, fabWanted, slotsAll, extra) {
     if (sys) {
       m.pieds_mm = pick.legs; m.epaisseur_plateau_mm = pick.topT; m.profondeur_mm = sys.depth;
       m.hauteur_mm = pick.legs + pick.h + pick.topT; m._plinth = !!sys.plinth;
-      cols = pick.widths.map((w) => ({ largeur_mm: w, ref: `${sys.nom} caisson ${cm(w)} x ${cm(sys.depth)} x ${cm(pick.h)} cm`, _sys: sys, _w: w, _h: pick.h, inner: w - 2 * T, cases: [] }));
+      cols = pick.widths.map((w) => ({ largeur_mm: w, ref: `${sys.nom}${/caisson/i.test(sys.nom) ? '' : ' caisson'} ${cm(w)} x ${cm(sys.depth)} x ${cm(pick.h)} cm`, _sys: sys, _w: w, _h: pick.h, inner: w - 2 * T, cases: [] }));
       if (spec.desk) {
         const knee = Math.max(600, spec.Wmax - pick.sum);
         const kc = { largeur_mm: knee, ref: '', vide: true, inner: knee, knee: true, cases: [] };
