@@ -648,13 +648,17 @@ function drawZonesOn(g, W, H, zones, sel, full, k) {
       
       // measures: A under the front, B beside it, C along the depth
       const lbl = (key) => `${key}  ${!m[key] && pos(z[key]) ? '≈ ' : ''}${fmtMM(z[key])}`, mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
-      const pa = mid(fr[3], fr[2]), pb = mid(fr[1], fr[2]), oj = hj === 3 ? 2 : hj === 2 ? 3 : hj === 0 ? 1 : 0, pc = mid(bk[oj], fr[oj]);
+      // un bord qui sort de la photo est mesure sur sa partie visible : sinon son chiffre partait hors cadre
+      const cl = (q) => [clamp(q[0], 0, W), clamp(q[1], 0, H)];
+      const pa = mid(cl(fr[3]), cl(fr[2])), pb = mid(cl(fr[1]), cl(fr[2])), oj = hj === 3 ? 2 : hj === 2 ? 3 : hj === 0 ? 1 : 0, pc = mid(bk[oj], fr[oj]);
       // labels step aside from the corners, the handle and each other
-      const busy = [...bk.map(([x, y]) => ({ x: x - 16 * k, y: y - 16 * k, w: 32 * k, h: 32 * k })), { x: hp[0] - 18 * k, y: hp[1] - 18 * k, w: 36 * k, h: 36 * k }];
+      // les poignees sont prises : les quatre coins, et selon la zone la croix du centre ou la poignee de profondeur
+      const busy = [...bk, ...cq].map(([x, y]) => ({ x: x - 18 * k, y: y - 18 * k, w: 36 * k, h: 36 * k })).concat([
+        z.rect ? { x: cx0 - 21 * k, y: cy0 - 21 * k, w: 42 * k, h: 42 * k } : { x: hp[0] - 18 * k, y: hp[1] - 18 * k, w: 36 * k, h: 36 * k }]);
       const put = (key, x, y, txt, strong, dirY) => {
         g.font = `700 ${Math.round(12.5 * k)}px "Geist", system-ui, sans-serif`; const w = g.measureText(txt).width + 16 * k, h = 24 * k;
-        x = clamp(x, w / 2 + 4 * k, W - w / 2 - 4 * k); y = clamp(y, h / 2 + 4 * k, H - h / 2 - 4 * k);
-        for (let n = 0; n < 8 && busy.some((r) => x - w / 2 < r.x + r.w && x + w / 2 > r.x && y - h / 2 < r.y + r.h && y + h / 2 > r.y); n++) y = clamp(y + dirY * 14 * k, h / 2 + 4 * k, H - h / 2 - 4 * k);
+        // la place la plus proche qui ne touche ni un coin, ni la poignee, ni une autre etiquette
+        ({ x, y } = placeLabels([{ x, y, w, h, stepY: 14 * k, stepX: w * .55, dirs: [[0, dirY], [0, -dirY], [1, 0], [-1, 0], [1, dirY], [-1, dirY]] }], W, H, busy, { margin: 4 * k, pad: 3 * k, rings: 9 })[0]);
         const r = pill(g, x, y, txt, k, strong); busy.push(r); hits.push({ zone: i, key, r });
       };
       put('A', pa[0], pa[1] + 22 * k, lbl('A'), !pos(z.A), 1);
@@ -1064,6 +1068,7 @@ const STEP_TITLES = ['Votre projet', 'Les cotes', 'Le contenu', 'Votre profil'];
    sens de la marche — en avant vers la gauche, en arriere vers la droite. Les barres du haut et du bas
    restent en place. Safari et Chrome le font eux-memes (View Transitions) ; ailleurs, on change sec. */
 function show(step) {
+  if (S.full && step !== 4) setFull(false);   // la scene en plein ecran revient a sa place avant de changer d'ecran
   const from = S.step;
   // pas de glissement sous l'ecran d'attente : il couvre deja le changement, et les barres passeraient devant
   if (document.startViewTransition && !REDUCED() && from !== step && !document.hidden && !show.vt && $('#loading').hidden) {
@@ -1550,15 +1555,20 @@ function shrinkTo(src, max) {
   const c = document.createElement('canvas'); c.width = Math.round(w0 * k); c.height = Math.round(h0 * k); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', .88).split(',')[1];
 }
-function productShot() {
+// le meuble seul, cadre serre, pour le rendu realiste et la couverture du PDF ; avec des passes, il recoit
+// les ombres douces du rendu progressif au lieu des ombres dures de la vue qui bouge
+function productShot(W = 496, H = 372, max = 504, passes = 0) {
   init3D(); if (!E.ok) return null;
-  build3D(); const keep = { ...E.orbit, target: E.orbit.target.clone() }, W = 496, H = 372;
-  E.r.setSize(W, H, false); E.cam.aspect = W / H; E.cam.updateProjectionMatrix(); frame();
+  const keep = { ...E.orbit, target: E.orbit.target.clone() }, user = E.userView, rv = E.rv, sw = E.sweep;
+  E.revealNext = 0; build3D(); E.rv = null; E.sweep = null; document.body.classList.remove('revealing');
+  const pr = E.r.getPixelRatio(); E.r.setPixelRatio(1);   // la taille demandee, pas le double : la memoire d'un telephone a ses limites
+  E.r.setSize(W, H, false); E.cam.aspect = W / H; E.cam.updateProjectionMatrix(); frame({ W, H, band: { t: H * .05, b: H * .05, s: W * .04 }, still: true });
   const ob = E.orbit, sp = Math.sin(ob.phi);
   E.cam.position.set(ob.target.x + ob.r * sp * Math.sin(ob.theta), ob.target.y + ob.r * Math.cos(ob.phi), ob.target.z + ob.r * sp * Math.cos(ob.theta));
-  E.cam.lookAt(ob.target); E.r.render(E.scene, E.cam);
-  const out = shrinkTo($('#cv3d'), 504);
-  Object.assign(E.orbit, keep); resize3D(); E.dirty = true;
+  E.cam.lookAt(ob.target); E.cam.updateMatrixWorld();
+  if (passes && E.acc) { const f = E.fast; E.fast = false; E.dirty = true; for (let i = 0; i < passes; i++) renderFrame(); E.fast = f; } else E.r.render(E.scene, E.cam);
+  const out = shrinkTo($('#cv3d'), max);
+  Object.assign(E.orbit, keep); E.userView = user; E.r.setPixelRatio(pr); if (rv || sw) build3D(); resize3D(); E.dirty = true;
   return out;
 }
 const PROJ_EN = { tv: 'a low TV cabinet', dressing: 'a wardrobe', biblio: 'a bookcase', escalier: 'an under-stairs storage unit', bureau: 'a desk with drawers', autre: 'a storage unit' };
@@ -1566,7 +1576,9 @@ $('#realClose').onclick = () => { $('#realWait').hidden = true; };
 // revoir le montage : pour le plaisir, ou pour le montrer a quelqu'un
 $('#replayBtn').onclick = () => { if (S.view !== '3d' || !E.inited || !currentProp()) return; tap(10); E.sweep = null; E.revealNext = 1; build3D(); E.dirty = true; };
 $('#manBtn').onclick = () => { S.manikin = !S.manikin; try { localStorage.setItem('snug.manikin', S.manikin ? '1' : ''); } catch {} updateManBtn(); if (S.view === '3d' && E.inited) { build3D(); if (!E.userView) frame(); E.dirty = true; } else refreshView(); };
-function updateManBtn() { const b = $('#manBtn'); b.setAttribute('aria-pressed', String(!!S.manikin)); b.hidden = S.view !== '3d'; }
+function updateManBtn() { const b = $('#manBtn'); b.setAttribute('aria-pressed', String(!!S.manikin)); b.hidden = S.view !== '3d'; syncDock(); }
+// un dock sans bouton (la photo d'un meuble sans porte) ne laisse pas une pastille de verre vide
+function syncDock() { const d = $('#dock3d'); if (d) d.hidden = ![...d.children].some((b) => !b.hidden); }
 try { S.manikin = !!localStorage.getItem('snug.manikin'); } catch {}
 $('#adjReset').onclick = adjReset;
 async function makeReal() {
@@ -1596,103 +1608,351 @@ async function makeReal() {
 }
 $('#realBtn').onclick = makeReal;
 
-/* ================= PDF: shopping list and assembly notice, with clickable links ================= */
-let PDFLIB = null;
+/* ================= PDF : le dossier de fabrication =================
+   Le document qu'on imprime, ou qu'on garde sur le telephone a l'atelier. Une couverture qui dit ce qu'on
+   construit et combien ca coute ; le plan cote ; la liste de courses a cocher, par enseigne ; les pieces et
+   la quincaillerie ; les plans de decoupe a l'echelle ; puis la notice, deux etapes par page. La police est
+   celle de l'appli (Geist, embarquee : l'euro, les guillemets, le « × » s'impriment tels quels), les
+   couleurs celles de la marque, et les plans sont traces en vectoriel : nets a toutes les tailles. */
+let PDFLIB = null, PDFFONT, PDFMARK;
 function loadPdfLib() {
   if (window.jspdf) return Promise.resolve(window.jspdf);
   return PDFLIB || (PDFLIB = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'; sc.onload = () => res(window.jspdf); sc.onerror = () => { PDFLIB = null; rej(new Error('pdf')); }; document.head.appendChild(sc); }));
 }
-// the PDF's built-in fonts only know Latin-1 characters
-const pdfTxt = (t) => String(t ?? '').replace(/[  ]/g, ' ').replace(/≈/g, 'env.').replace(/[→↗]/g, '->').replace(/←/g, '<-').replace(/[’‘]/g, "'").replace(/[“”]/g, '"')
+// les polices du PDF : Geist en trois graisses et Geist Mono pour les chiffres, reduites aux caracteres du francais
+const PDF_FACES = [['G', 'normal', 'Geist-Regular'], ['G', 'bold', 'Geist-SemiBold'], ['GB', 'normal', 'Geist-Bold'], ['GM', 'normal', 'GeistMono-SemiBold'], ['GR', 'normal', 'GeistMono-Regular']];
+async function loadPdfFonts() {
+  if (PDFFONT !== undefined) return PDFFONT;
+  try {
+    const bufs = await Promise.all(PDF_FACES.map(([, , f]) => fetch(`fonts/${f}.ttf`).then((r) => { if (!r.ok) throw new Error(f); return r.arrayBuffer(); })));
+    PDFFONT = bufs.map((b, i) => { const u = new Uint8Array(b); let s = ''; for (let k = 0; k < u.length; k += 0x8000) s += String.fromCharCode.apply(null, u.subarray(k, k + 0x8000)); return [PDF_FACES[i], btoa(s)]; });
+  } catch { PDFFONT = null; }
+  return PDFFONT;
+}
+// le logo, couleur petrole, en image nette
+function loadPdfMark() {
+  if (PDFMARK !== undefined) return Promise.resolve(PDFMARK);
+  return new Promise((res) => {
+    const im = new Image();
+    im.onload = () => { try { const W = 1468, H = Math.round(W * (im.naturalHeight || 130) / (im.naturalWidth || 734)), c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+      g.drawImage(im, 0, 0, W, H); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#11363E'; g.fillRect(0, 0, W, H); PDFMARK = { data: c.toDataURL('image/png'), w: W, h: H }; } catch { PDFMARK = null; } res(PDFMARK); };
+    im.onerror = () => { PDFMARK = null; res(null); };
+    im.src = 'brand/coteo-wordmark.svg';
+  });
+}
+// sans les polices embarquees (hors ligne la premiere fois), les polices du PDF ne connaissent que le Latin-1
+const pdfTxt = (t) => String(t ?? '').replace(/[\u202F\u2009\u00A0]/g, ' ').replace(/≈/g, 'env.').replace(/[→↗]/g, '->').replace(/←/g, '<-').replace(/[’‘]/g, "'").replace(/[“”]/g, '"')
   .replace(/€/g, 'EUR').replace(/œ/g, 'oe').replace(/Œ/g, 'OE').replace(/…/g, '...').replace(/[–—]/g, '-').replace(/Å/g, 'A').replace(/å/g, 'a').replace(/[^\x00-\xFF]/g, '');
 async function makePdf(kind) {
-  const p = currentProp(), cu = S.custom[S.active]; if (!p || !cu) return;
-  toast('Préparation du PDF…');
+  const p = currentProp(), cu = S.custom[S.active]; if (!p || !cu || makePdf.busy) return;
+  makePdf.busy = true; toast('Préparation du dossier PDF…');
+  try { await buildPdf(kind, p, cu); }
+  catch (e) { console.warn(e); toast('Le PDF n’a pas pu être créé. Réessayez.'); }
+  finally { makePdf.busy = false; }
+}
+async function buildPdf(kind, p, cu) {
   let lib; try { lib = await loadPdfLib(); } catch { toast('Connexion nécessaire pour créer le PDF.'); return; }
-  const doc = new lib.jsPDF({ unit: 'mm', format: 'a4' }), PW = 210, M = 16, CW = PW - 2 * M; let y = M;
-  const ink = [21, 23, 26], mute = [110, 114, 122], gold = [176, 120, 40];
-  const need = (h) => { if (y + h > 297 - M) { doc.addPage(); y = M; } };
-  const text = (t, size, opt = {}) => { doc.setFont('helvetica', opt.bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(...(opt.color || ink));
-    const lines = doc.splitTextToSize(pdfTxt(t), opt.w || CW); const lh = size * .42; need(lines.length * lh); doc.text(lines, opt.x || M, y + lh * .8); y += lines.length * lh + (opt.after ?? 1.5); };
-  const rule = () => { need(4); doc.setDrawColor(220, 222, 226); doc.line(M, y, PW - M, y); y += 4; };
+  const [fonts, mark] = await Promise.all([loadPdfFonts(), loadPdfMark()]);
+  const doc = new lib.jsPDF({ unit: 'mm', format: 'a4', compress: true });
+  if (fonts) fonts.forEach(([[fam, st, f], b64]) => { doc.addFileToVFS(f + '.ttf', b64); doc.addFont(f + '.ttf', fam, st); });
+  const FT = fonts ? { r: ['G', 'normal'], b: ['G', 'bold'], h: ['GB', 'normal'], m: ['GM', 'normal'], mr: ['GR', 'normal'] }
+    : { r: ['helvetica', 'normal'], b: ['helvetica', 'bold'], h: ['helvetica', 'bold'], m: ['courier', 'bold'], mr: ['courier', 'normal'] };
+  const T = fonts ? (t) => String(t ?? '').replace(/[\u202F\u2009]/g, '\u00A0') : pdfTxt;   // Geist n'a pas l'espace fine : l'insecable la remplace
+  const PW = 210, PH = 297, M = 16, CW = PW - 2 * M, TOP = 26, BOT = PH - 20;
+  const C = { ink: [21, 23, 26], pet: [17, 54, 62], teal: [44, 100, 102], mute: [104, 112, 118], faint: [150, 156, 160], line: [222, 226, 226], soft: [245, 243, 239],
+    paper: [251, 250, 247], acc: [250, 72, 0], accSoft: [255, 238, 229], petSoft: [233, 241, 240], good: [31, 122, 77], bad: [179, 38, 30], white: [255, 255, 255] };
+  const MMPT = .3528;
+  const font = (k, size, col) => { doc.setFont(...FT[k]); doc.setFontSize(size); doc.setTextColor(...(col || C.ink)); };
+  const LH = (size, f = 1.38) => size * MMPT * f;
+  const wrap = (t, w) => doc.splitTextToSize(T(t), w);
+  const tx = (t, x, y, o) => doc.text(Array.isArray(t) ? t : T(t), x, y, o);
+  const W = (t) => doc.getTextWidth(T(t));
+  const fill = (c) => doc.setFillColor(...c), stroke = (c, w) => { doc.setDrawColor(...c); if (w) doc.setLineWidth(w); };
+  const spaced = (t, x, y, sp, o) => { doc.setCharSpace(sp); tx(t, x, y, o); doc.setCharSpace(0); };
+  const hair = (yy, x0 = M, x1 = PW - M, c = C.line) => { stroke(c, .2); doc.line(x0, yy, x1, yy); };
   const N = noticeFor(p, cu), lines = linesFor(S.active), total = lines.reduce((a, l) => a + priceOf(l), 0);
   const Ls = p.modules.map((m, mi) => layoutModule(m, zoneFor(m, mi)));
-  // cover
-  text('COTEO', 9, { bold: true, color: gold, after: 1 });
-  text(`${projectName()} · version ${p.nom}`, 20, { bold: true, after: 2 });
-  text(`${new Date().toLocaleDateString('fr-FR')} · ${Ls.map((L) => dimx(L.W, L.H, L.D)).join(', ')}`, 10, { color: mute, after: 4 });
-  try { const img = productShot(); if (img) { const h = CW * 372 / 496; need(h); doc.addImage('data:image/jpeg;base64,' + img, 'JPEG', M, y, CW, h); y += h + 4; } } catch {}
-  text(`Prix estimé : ${eur(total)} · Durée : ${p.duree || '-'} · Difficulté : ${['Facile', 'Moyen', 'Avancé'][clamp(Math.round(+p.difficulte || 2), 1, 3) - 1]}`, 11, { bold: true, after: 2 });
-  if (p.resume) text(p.resume, 10, { after: 2 });
-  if (p.attention) text('Attention : ' + unmark(p.attention), 9.5, { color: [150, 80, 10], after: 2 });
-  if (kind !== 'notice') {
-    if (kind === 'all') { doc.addPage(); y = M; } else { y += 4; }
-    text('Liste de courses', 16, { bold: true, after: 1 });
-    text('Touchez « Ouvrir chez … » pour voir le produit. Prix estimés, à vérifier.', 9, { color: mute, after: 4 });
-    lines.forEach((l) => {
-      const art = doc.splitTextToSize(pdfTxt(`${l.qte} × ${l.article}`), CW - 30); need(art.length * 4.6 + 12);
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...ink); doc.text(art, M, y + 4);
-      doc.setFont('helvetica', 'normal'); doc.text(pdfTxt(eur(priceOf(l))), PW - M, y + 4, { align: 'right' }); y += art.length * 4.6;
-      doc.setFontSize(9); doc.setTextColor(...mute); doc.text(pdfTxt([l.enseigne, l.detail].filter(Boolean).join(' · ')).slice(0, 110), M, y + 3.5); y += 4.6;
-      doc.setTextColor(...gold); doc.textWithLink(pdfTxt(`Ouvrir chez ${l.enseigne || 'le vendeur'} ->`), M, y + 3.5, { url: shopUrl(l.enseigne, l.recherche) }); y += 6.5;
-      doc.setDrawColor(235, 236, 239); doc.line(M, y, PW - M, y); y += 3;
-    });
-    need(10); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(...ink); doc.text('Total estimé', M, y + 5); doc.text(pdfTxt(eur(total)), PW - M, y + 5, { align: 'right' }); y += 10;
-  }
+  const wTot = Ls.reduce((a, L) => a + L.W, 0), hMax = Math.max(...Ls.map((L) => L.H)), dMax = Math.max(...Ls.map((L) => L.D));
+  const diff = ['Facile', 'Moyen', 'Avancé'][clamp(Math.round(+p.difficulte || 2), 1, 3) - 1];
+  const title = S.projName || projectName(), today = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  const hwKeys = Object.keys(N.hw).filter((c) => N.hw[c]).sort();
+  let y = TOP, curSec = ''; const secs = [], pageSec = {};
+  const newPage = (sec) => { doc.addPage(); y = TOP; if (sec) curSec = sec; pageSec[doc.getNumberOfPages()] = curSec; };
+  const need = (h, sec) => { if (y + h > BOT) { newPage(sec); return true; } return false; };
+  // un titre de partie : son numero, son nom, une phrase qui dit a quoi elle sert
+  const section = (num, name, sub) => {
+    // une partie commence en haut d'une page, sauf si la precedente laisse presque toute la sienne vide :
+    // une page blanche a 90 % pour trois outils, c'est du papier jete
+    const pg = doc.getNumberOfPages();
+    if (pg > 1 && secs.length && y < TOP + 70) { y += 8; hair(y - 4); pageSec[pg] = `${pageSec[pg]} · ${name}`; curSec = name; }
+    else newPage(name);
+    secs.push({ num, name, page: doc.getNumberOfPages() });
+    font('m', 8.5, C.acc); spaced(num, M, y + 3, .4);
+    font('h', 21, C.pet); tx(name, M, y + 13); y += 17;
+    if (sub) { font('r', 9.5, C.mute); const L = wrap(sub, CW * .82); tx(L, M, y + 3.2); y += L.length * LH(9.5) + 2; }
+    y += 5;
+  };
+  // une pastille de repere : le code d'une piece (petrole) ou la lettre d'une quincaillerie (noir et orange, comme la notice)
+  const codeChip = (c, x, yy, hw) => {
+    font('m', 7.6, hw ? C.acc : C.white); const w = Math.max(5.4, W(c) + 2.6);
+    if (hw) { fill([14, 15, 17]); doc.circle(x + 2.7, yy, 2.7, 'F'); stroke(C.acc, .3); doc.circle(x + 2.7, yy, 2.7, 'S'); tx(c, x + 2.7, yy + 1, { align: 'center' }); return 5.4; }
+    fill(C.pet); doc.roundedRect(x, yy - 2.5, w, 5, 1.1, 1.1, 'F'); tx(c, x + w / 2, yy + 1, { align: 'center' }); return w;
+  };
+
+  /* ---------- couverture ---------- */
+  const coverAt = {};
   if (kind !== 'list') {
-    doc.addPage(); y = M;
-    text('Notice de montage', 16, { bold: true, after: 3 });
-    text('Pièces', 12, { bold: true, after: 1 });
-    N.parts.forEach((x) => text(`${x.code}  ${x.nom} — ${x.dims}`, 9.5, { after: .6 }));
-    y += 3; text('Quincaillerie', 12, { bold: true, after: 1 });
-    Object.keys(N.hw).sort().forEach((c) => text(`${c}  ${hwName(c, cu)} — ${N.hw[c]}`, 9.5, { after: .6 }));
-    y += 3; text('Outils', 12, { bold: true, after: 1 }); text(N.tools.join(', '), 9.5, { after: 4 });
-    /* Les plans de découpe, dessinés à l'échelle sur la page : c'est la feuille qu'on pose sur l'établi ou
-       qu'on tend au comptoir du service découpe, donc elle doit sortir avec la notice. */
+    pageSec[1] = '';
+    if (mark) doc.addImage(mark.data, 'PNG', M, 15, 36, 36 * mark.h / mark.w); else { font('h', 14, C.pet); tx('COTEO', M, 21); }
+    font('mr', 7.5, C.mute); spaced('DOSSIER DE FABRICATION', PW - M, 19.5, .5, { align: 'right' });
+    y = 36;
+    font('h', 30, C.pet); const tl = wrap(title, CW); tx(tl, M, y + 9); y += tl.length * LH(30, 1.12) + 4;
+    font('r', 11, C.mute); tx(`Version ${p.nom} · ${today}`, M, y + 3); y += 9;
+    // la place que prendra la suite de la page (chiffres, resume, encadre, sommaire) : l'image prend le reste,
+    // pour que le sommaire ne descende jamais sur le pied de page
+    font('r', 10.5); const resL = p.resume ? wrap(p.resume, CW) : []; font('r', 9); const attL = p.attention ? wrap(unmark(p.attention), CW - 30) : [];
+    const nSec = kind === 'all' ? 4 + (cutPlans(p, cu, N).length ? 1 : 0) : 2 + (cutPlans(p, cu, N).length ? 1 : 0);
+    const after = 6 + 30 + (resL.length ? resL.length * LH(10.5) + 3 : 0) + (attL.length ? attL.length * LH(9) + 11 : 0) + 8 + nSec * 7.6 + 8;
+    const ih = clamp(BOT - y - after, 56, CW * 820 / 1400), iw = Math.min(CW, ih * 1400 / 820);
+    // le meuble, rendu par l'appli avec ses ombres douces
+    let shot = null; try { shot = productShot(1400, 820, 1400, 24); } catch {}
+    fill([247, 246, 243]); doc.rect(M, y, CW, ih, 'F');
+    if (shot) doc.addImage('data:image/jpeg;base64,' + shot, 'JPEG', M + (CW - iw) / 2, y, iw, ih);
+    y += ih + 6;
+    // quatre chiffres qui resument le projet
+    const B = S.budget, over = B && total > B + .01;
+    const tiles = [
+      ['DIMENSIONS', unum(wTot) + ' × ' + unum(hMax) + ' × ' + unum(dMax), `${UNIT} · largeur × hauteur × profondeur`],
+      ['PRIX ESTIMÉ', '≈ ' + eur(total), B ? (over ? `${eur(Math.ceil(total - B))} au-dessus du budget de ${eur(B)}` : `dans le budget de ${eur(B)}`) : 'à vérifier en magasin'],
+      ['MONTAGE', p.duree || '—', `difficulté : ${diff.toLowerCase()}`],
+      ['À MONTER', `${N.parts.length} pièce${N.parts.length > 1 ? 's' : ''}`, `${hwKeys.length} repère${hwKeys.length > 1 ? 's' : ''} de quincaillerie`]];
+    const tw = (CW - 9) / 4;
+    tiles.forEach(([k, v, sub], i) => {
+      const x = M + i * (tw + 3);
+      fill(i === 1 ? C.petSoft : C.soft); doc.roundedRect(x, y, tw, 24, 2.4, 2.4, 'F');
+      font('mr', 6.3, C.mute); spaced(k, x + 3.5, y + 5.6, .35);
+      // la valeur tient sur sa ligne : la taille baisse un peu plutot que de couper « une demi-journée » en deux
+      let fsz = i === 0 ? 9.6 : 12; font(i === 0 ? 'm' : 'b', fsz, i === 1 && over ? C.bad : C.pet);
+      while (fsz > 8 && W(v) > tw - 7) { fsz -= .4; doc.setFontSize(fsz); }
+      tx(wrap(v, tw - 7)[0], x + 3.5, y + 12.2);
+      font('r', 7, C.mute); tx(wrap(sub, tw - 7).slice(0, 2), x + 3.5, y + 17.2);
+    });
+    y += 30;
+    if (p.resume) { font('r', 10.5, C.ink); const L = wrap(p.resume, CW); tx(L, M, y + 3.5); y += L.length * LH(10.5) + 3; }
+    if (p.attention) {
+      font('r', 9, C.ink); const L = wrap(unmark(p.attention), CW - 30), h = L.length * LH(9) + 7;
+      fill(C.accSoft); doc.roundedRect(M, y, CW, h, 2, 2, 'F'); fill(C.acc); doc.rect(M, y, 1.2, h, 'F');
+      font('b', 9, C.acc); tx('À savoir', M + 5, y + 5); font('r', 9, C.ink); tx(L, M + 24, y + 5); y += h + 4;
+    }
+    coverAt.y = y;   // le sommaire vient ici, une fois les pages connues
+  }
+
+  /* ---------- 01 · plan cote ---------- */
+  if (kind === 'all') {
+    section('01', 'Plan coté', `Vue de face, cotes en ${UNIT === 'cm' ? 'centimètres' : 'millimètres'}. Sous le dessin, la largeur de chaque colonne ; à gauche, la hauteur de chaque niveau ; à l’extérieur, les cotes hors tout.`);
+    const E2 = elevationPrims(p);
+    if (E2) {
+      const [vx, vy, vw, vh] = E2.vb, maxH = 128, s = Math.min(CW / vw, maxH / vh), ox = M + (CW - vw * s) / 2 - vx * s, oy = y - vy * s;
+      const X = (v) => ox + v * s, Y = (v) => oy + v * s;
+      const STY = { body: [C.pet, .42], board: [C.pet, .16], face: [[178, 188, 190], .14], thin: [[168, 176, 178], .14], open: [[126, 166, 168], .14], dim: [C.acc, .2] };
+      E2.prims.forEach((o) => {
+        if (o.k === 'r') { const [c, w] = STY[o.c] || [C.pet, .2]; stroke(c, w); if (o.c === 'board') { fill([234, 240, 240]); doc.rect(X(o.x), Y(o.y), o.w * s, o.h * s, 'FD'); } else doc.rect(X(o.x), Y(o.y), o.w * s, o.h * s, 'S'); }
+        else if (o.k === 'l') { const [c, w] = STY[o.c] || [C.pet, .2]; stroke(c, w); doc.line(X(o.x1), Y(o.y1), X(o.x2), Y(o.y2)); }
+      });
+      const fs = Math.max(5.2, 30 * s / MMPT * .92);
+      font('m', fs, C.acc);
+      E2.prims.filter((o) => o.k === 't').forEach((o) => { const w = W(o.t); if (o.rot) tx(o.t, X(o.x), Y(o.y) + w / 2, { angle: 90 }); else tx(o.t, X(o.x) - w / 2, Y(o.y)); });
+      y += vh * s + 6;
+    }
+    // la fiche technique, sur deux colonnes de lignes
+    const rows = specRows(p, cu); const half = Math.ceil(rows.length / 2), cw2 = (CW - 8) / 2;
+    need(half * 7.4 + 12);
+    font('b', 11, C.pet); tx('Fiche technique', M, y + 4); y += 8;
+    const y0 = y;
+    rows.forEach(([k, v], i) => {
+      const col = i < half ? 0 : 1, x = M + col * (cw2 + 8), yy = y0 + (i % half) * 7.4;
+      font('r', 8.5, C.mute); tx(k, x, yy + 4.6); font('b', 8.8, C.ink); tx(wrap(String(v), cw2 - 34)[0], x + cw2, yy + 4.6, { align: 'right' }); hair(yy + 7, x, x + cw2);
+    });
+    y = y0 + half * 7.4 + 5;
+    const det = Ls.flatMap((L) => L.details).map((x) => x.type === 'passe_cable' ? `passe-câble Ø ${x.dia} mm (${x.face === 'plateau' ? 'plateau' : 'dos'})` : x.type === 'aeration' ? 'aération à l’arrière' : 'fixation anti-basculement');
+    if (det.length) { font('r', 8.5, C.mute); const L = wrap('Prévu sur le meuble : ' + [...new Set(det)].join(', ') + '.', CW); need(L.length * LH(8.5) + 2); tx(L, M, y + 3); y += L.length * LH(8.5) + 2; }
+  }
+
+  /* ---------- 02 · liste de courses ---------- */
+  if (kind !== 'notice') {
+    if (kind === 'list') {
+      pageSec[1] = 'Liste de courses'; y = 16;
+      if (mark) doc.addImage(mark.data, 'PNG', M, y, 28, 28 * mark.h / mark.w);
+      font('mr', 7.5, C.mute); spaced('LISTE DE COURSES', PW - M, y + 4, .5, { align: 'right' });
+      y += 12; font('h', 22, C.pet); tx(title, M, y + 7); y += 11;
+      font('r', 10, C.mute); tx(`Version ${p.nom} · ${dimx(wTot, hMax, dMax)} · ${today}`, M, y + 3); y += 10;
+    } else section('02', 'Liste de courses', 'Cochez au fur et à mesure. Chaque article s’ouvre chez son enseigne d’un simple appui. Prix relevés aujourd’hui, à vérifier en magasin : ils changent.');
+    const groups = []; lines.forEach((l) => { const k = l.enseigne || 'Autres'; let g = groups.find((x) => x.k === k); if (!g) groups.push(g = { k, ls: [] }); g.ls.push(l); });
+    const band = (g, cont) => {
+      fill(C.petSoft); doc.roundedRect(M, y, CW, 8.5, 1.6, 1.6, 'F');
+      font('b', 9.5, C.pet); tx(g.k + (cont ? ' (suite)' : ''), M + 3.5, y + 5.7);
+      font('m', 9, C.pet); tx(eur(g.ls.reduce((a, l) => a + priceOf(l), 0)), PW - M - 3.5, y + 5.7, { align: 'right' }); y += 10.5;
+    };
+    groups.forEach((g) => {
+      need(22); band(g);
+      g.ls.forEach((l) => {
+        font('b', 9.4); const art = wrap(l.article, CW - 62); font('r', 7.8); const det = l.detail ? wrap(l.detail, CW - 62) : [];
+        const h = Math.max(10, art.length * LH(9.4, 1.3) + det.length * LH(7.8, 1.3) + 4.5);
+        if (need(h + 2)) band(g, true);
+        stroke(C.faint, .25); doc.roundedRect(M + 1, y + 1.6, 3.6, 3.6, .6, .6, 'S');
+        font('m', 8.8, C.ink); tx(`${l.qte} ×`, M + 8, y + 4.6);
+        font('b', 9.4, C.ink); tx(art, M + 20, y + 4.6);
+        if (det.length) { font('r', 7.8, C.mute); tx(det, M + 20, y + 4.6 + art.length * LH(9.4, 1.3)); }
+        font('m', 9.4, C.ink); tx(eur(priceOf(l)), PW - M, y + 4.6, { align: 'right' });
+        const url = linkOf(l);
+        if (url) { font('r', 7.4, C.acc); tx('Ouvrir →', PW - M, y + 9, { align: 'right' }); doc.link(M + 20, y, CW - 20, h, { url }); }
+        y += h; hair(y - .8);
+      });
+      y += 3;
+    });
+    need(26);
+    fill(C.pet); doc.roundedRect(M, y, CW, 15, 2.4, 2.4, 'F');
+    font('b', 11, C.white); tx('Total estimé', M + 5, y + 9.4);
+    font('h', 17, C.white); tx('≈ ' + eur(total), PW - M - 5, y + 10, { align: 'right' }); y += 19;
+    const B = S.budget;
+    if (B) { const over = total > B + .01; font('b', 9, over ? C.bad : C.good); tx(over ? `${eur(Math.ceil(total - B))} au-dessus de votre budget de ${eur(B)}.` : `Dans votre budget de ${eur(B)} : il reste ${eur(Math.floor(B - total))}.`, M, y + 2); y += 6; }
+  }
+
+  /* ---------- 03 · pieces et quincaillerie ---------- */
+  if (kind !== 'list') {
+    section(kind === 'all' ? '03' : '01', 'Pièces et quincaillerie', 'Chaque pièce porte son repère : notez-le au crayon au dos de la pièce dès la découpe. Les lettres renvoient à la quincaillerie, triée dans des petits bols.');
+    const head = (a, b, c) => { font('mr', 6.8, C.mute); spaced(a, M, y + 3, .3); spaced(b, M + 16, y + 3, .3); spaced(c, PW - M, y + 3, .3, { align: 'right' }); y += 5; hair(y, M, PW - M, C.pet); y += 1; };
+    head('REPÈRE', 'PIÈCE', 'DIMENSIONS');
+    N.parts.forEach((x, i) => {
+      if (need(7.2)) head('REPÈRE', 'PIÈCE', 'DIMENSIONS');
+      if (i % 2) { fill(C.paper); doc.rect(M, y, CW, 7.2, 'F'); }
+      codeChip(x.code, M + 1, y + 3.6);
+      font('r', 9, C.ink); tx(wrap(x.nom, CW - 80)[0], M + 16, y + 4.8);
+      font('mr', 8.6, C.ink); tx(x.dims, PW - M - 1, y + 4.8, { align: 'right' });
+      y += 7.2;
+    });
+    y += 8;
+    if (hwKeys.length) {
+      need(24); font('b', 12, C.pet); tx('Quincaillerie', M, y + 4); y += 8;
+      hwKeys.forEach((c, i) => {
+        need(7.4); if (i % 2) { fill(C.paper); doc.rect(M, y, CW, 7.4, 'F'); }
+        codeChip(c, M + 1, y + 3.7, true);
+        font('r', 9, C.ink); tx(wrap(hwName(c, cu), CW - 50)[0], M + 16, y + 4.9);
+        font('m', 9, C.ink); tx(`× ${N.hw[c]}`, PW - M - 1, y + 4.9, { align: 'right' }); y += 7.4;
+      });
+      y += 8;
+    }
+    if (N.tools.length) {
+      need(20); font('b', 12, C.pet); tx('Outils', M, y + 4); y += 8;
+      font('r', 8.6, C.ink); let x = M;
+      N.tools.forEach((t) => { const w = W(t) + 7; if (x + w > PW - M) { x = M; y += 8; need(8); } stroke(C.line, .3); fill(C.white); doc.roundedRect(x, y, w, 6, 3, 3, 'FD'); font('r', 8.6, C.ink); tx(t, x + 3.5, y + 4.1); x += w + 2.5; });
+      y += 10;
+    }
+
+    /* ---------- 04 · plans de decoupe ---------- */
     const plans = cutPlans(p, cu, N);
     if (plans.length) {
-      doc.addPage(); y = M;
-      text('Plans de découpe', 16, { bold: true, after: 1 });
-      text(`Trait de scie compté à ${KERF} mm entre deux coupes. Les pièces marquées « tournée » ont le fil du bois en travers du panneau.`, 9, { color: mute, after: 4 });
+      section(kind === 'all' ? '04' : '02', 'Plans de découpe', `À l’échelle, un dessin par panneau à acheter : la feuille à tendre au comptoir de découpe, ou à garder sous les yeux à la scie. Trait de scie compté à ${KERF} mm ; en orange, les pièces tournées, fil du bois en travers.`);
       plans.forEach((g) => {
-        const SH = g.sheet, real = g.boards.filter((b) => !b.over);
-        need(18 + SH.l * CW / SH.L);   // le titre du panneau et son premier plan restent sur la même page
-        text(`${real.length} × ${SH.nom}`, 11.5, { bold: true, after: .5 });
-        text(`${g.what} · panneau de ${dimx(SH.L, SH.l)}`, 9, { color: mute, after: 2 });
+        const SH = g.sheet, real = g.boards.filter((b) => !b.over), s = CW / SH.L, bh = SH.l * s;
+        need(14 + bh + 14);
+        font('b', 11, C.pet); tx(`${real.length} × ${SH.nom}`, M, y + 4); font('r', 8.4, C.mute); tx(`${g.what} · ${dimx(SH.L, SH.l)} par panneau`, M, y + 9); y += 13;
         g.boards.forEach((b, i) => {
-          if (b.over) { text(`${b.pieces[0].code} ${b.pieces[0].nom} fait ${dimx(b.pieces[0].L, b.pieces[0].l)} : trop grand pour ce panneau.`, 9.5, { color: gold, after: 2 }); return; }
-          const sc = CW / SH.L, bh = SH.l * sc;
-          need(bh + 12);
-          text(`Panneau ${i + 1} sur ${real.length}`, 9, { color: mute, after: 1 });
-          doc.setDrawColor(21, 23, 26); doc.setFillColor(243, 242, 239); doc.rect(M, y, CW, bh, 'FD');
+          if (b.over) { font('r', 9, C.bad); const L = wrap(`${b.pieces[0].code} · ${b.pieces[0].nom} fait ${dimx(b.pieces[0].L, b.pieces[0].l)} : trop grand pour ce panneau. Faites-le en deux morceaux, ou prenez un panneau plus grand.`, CW); need(L.length * LH(9) + 3); tx(L, M, y + 3.5); y += L.length * LH(9) + 3; return; }
+          font('b', 9); const legend = wrap(b.pieces.map((x) => `${x.code} ${x.nom} ${dimx(x.L, x.l)}${x.rot ? ' (tournée)' : ''}`).join('   ·   '), CW);
+          need(6 + bh + 3 + legend.length * LH(7.6) + 6);
+          const used = b.pieces.reduce((a, x) => a + x.w * x.h, 0) / (SH.L * SH.l);
+          font('mr', 7.4, C.mute); tx(`PANNEAU ${i + 1} / ${real.length}`, M, y + 3); tx(`${Math.round(used * 100)} % utilisé`, PW - M, y + 3, { align: 'right' }); y += 5;
+          // le panneau : la chute en gris clair, les pieces en blanc, chacune avec son repere et ses cotes si elles y tiennent
+          fill([238, 236, 231]); stroke(C.pet, .35); doc.rect(M, y, CW, bh, 'FD');
           b.pieces.forEach((pc) => {
-            const x = M + pc.x * sc, py = y + pc.y * sc, pw = pc.w * sc, ph = pc.h * sc;
-            doc.setFillColor(255, 255, 255); doc.setDrawColor(21, 23, 26); doc.rect(x + .4, py + .4, Math.max(0, pw - .8), Math.max(0, ph - .8), 'FD');
-            if (Math.min(pw, ph) > 6) { doc.setFontSize(Math.min(9, Math.max(6, Math.min(pw, ph) / 2.4))); doc.setTextColor(21, 23, 26);
-              doc.text(pdfTxt(pc.code), x + pw / 2, py + ph / 2 + 1, { align: 'center' }); }
+            const x = M + pc.x * s, yy = y + pc.y * s, w = pc.w * s, h = pc.h * s;
+            fill(pc.rot ? C.accSoft : C.white); stroke(pc.rot ? C.acc : C.pet, .25); doc.rect(x + .25, yy + .25, Math.max(0, w - .5), Math.max(0, h - .5), 'FD');
+            const along = Math.max(w, h), across = Math.min(w, h), vert = h > w * 1.15, cx = x + w / 2, cy = yy + h / 2;
+            const dims = `${unum(pc.rot ? pc.l : pc.L)} × ${unum(pc.rot ? pc.L : pc.l)}`;
+            font('m', 8.5); const cwid = W(pc.code); font('r', 6.6); const dwid = W(dims);
+            const two = across > 9.5 && along > Math.max(cwid, dwid) + 3, one = across > 4.6 && along > cwid + 2;
+            if (!one) return;
+            const put = (t, k, size, col, off) => { font(k, size, col); const tw = W(t); if (vert) tx(t, cx + off + size * MMPT * .35, cy + tw / 2, { angle: 90 }); else tx(t, cx - tw / 2, cy + off + size * MMPT * .35); };
+            put(pc.code, 'm', 8.5, pc.rot ? C.acc : C.pet, two ? -1.6 : 0);
+            if (two) put(dims, 'r', 6.6, C.mute, 2.6);
           });
-          y += bh + 2;
-          text(b.pieces.map((x) => `${x.code} ${x.nom} ${dimx(x.L, x.l)}${x.rot ? ' (tournée)' : ''}`).join(' · '), 8.5, { color: mute, after: 4 });
+          y += bh + 3;
+          font('r', 7.6, C.mute); tx(legend, M, y + 2.6); y += legend.length * LH(7.6) + 6;
         });
+        y += 2;
       });
     }
-    const keep = S.nstep;
+
+    /* ---------- 05 · notice ---------- */
+    section(kind === 'all' ? '05' : plans.length ? '03' : '02', 'Notice de montage', `${N.steps.length} étapes, dans l’ordre. Les pièces qui arrivent à chaque étape sont en orange sur le dessin ; la loupe montre où va la première vis.`);
+    S.notice = N;   // le dessin de chaque etape lit la notice courante
+    const keep = S.nstep, IW = 98, IH = IW * 660 / 900, RX = M + IW + 6, RW = PW - M - RX;
     N.steps.forEach((st, i) => {
-      doc.addPage(); y = M;
-      text(`Étape ${i + 1} sur ${N.steps.length}`, 9, { color: gold, bold: true, after: 1 });
-      text(st.title, 15, { bold: true, after: 3 });
-      try { S.nstep = i; renderStep(); const im = $('#stepCv').toDataURL('image/jpeg', .86); const h = CW * 660 / 900; need(h); doc.addImage(im, 'JPEG', M, y, CW, h); y += h + 4; } catch {}
-      if (st.news.length) text('Pièces : ' + st.news.map((c) => { const q = N.parts.find((x) => x.code === c); return q ? `${c} ${q.nom}` : c; }).join(', '), 9.5, { color: mute });
-      if (st.hw.length) text('Quincaillerie : ' + st.hw.map(([c, q]) => `${q} × ${c} (${hwName(c, cu)})`).join(', '), 9.5, { color: mute });
-      if (st.tools.length) text('Outils : ' + st.tools.join(', '), 9.5, { color: mute, after: 3 });
-      st.text.forEach((t, k) => text(`${k + 1}. ${t}`, 11, { after: 2 }));
-      st.links.forEach((l) => { need(6); doc.setFontSize(10); doc.setTextColor(...gold); doc.textWithLink(pdfTxt(l.label + ' ->'), M, y + 4, { url: l.url }); y += 6; });
+      // ce qu'il faut sous la main, a droite du dessin (sur toute la largeur quand l'etape n'a pas de dessin)
+      const pic = !!st.mod, rx = pic ? RX : M, rw = pic ? RW : CW, side = [];
+      if (st.news.length) side.push(['Pièces', st.news.map((c) => { const q = N.parts.find((x) => x.code === c); return [c, q ? q.nom : '']; }), 'p']);
+      if (st.hw.length) side.push(['Quincaillerie', st.hw.map(([c, q]) => [c, `${q} × ${hwName(c, cu)}`]), 'h']);
+      if (st.tools.length) side.push(['Outils', st.tools.map((t) => ['', t]), 't']);
+      font('r', 8); let sideH = 0; const sideL = side.map(([k, items, t]) => { const rows = items.map(([c, n]) => ({ c, L: wrap(n, rw - (c ? 9 : 0)) })); const h = 6 + rows.reduce((a, r) => a + Math.max(5.6, r.L.length * LH(8, 1.25) + 1.6), 0); sideH += h + 2; return { k, rows, t, h }; });
+      font('r', 9.4); const steps = st.text.map((t) => wrap(t, CW - 8));
+      const textH = steps.reduce((a, L) => a + L.length * LH(9.4, 1.35) + 1.6, 0) + st.links.length * 5.5;
+      const bodyH = Math.max(pic ? IH : 0, sideH), H = 12 + bodyH + 4 + textH + 8;
+      // une etape ne se coupe pas : si elle ne tient pas dans la fin de la page, elle part a la suivante
+      if (y + Math.min(H, BOT - TOP) > BOT) newPage('Notice de montage');
+      // le titre de l'etape
+      fill(C.pet); doc.circle(M + 4, y + 4, 4, 'F'); font('m', 9, C.white); tx(String(i + 1), M + 4, y + 5.3, { align: 'center' });
+      font('b', 12.5, C.pet); tx(wrap(st.title, CW - 40)[0], M + 11, y + 5.4);
+      font('mr', 7.2, C.mute); tx(`ÉTAPE ${i + 1} / ${N.steps.length}`, PW - M, y + 5.2, { align: 'right' });
+      y += 11;
+      const y0 = y;
+      if (pic) try { S.nstep = i; renderStep(); const im = $('#stepCv').toDataURL('image/jpeg', .88); stroke(C.line, .25); doc.rect(M, y, IW, IH, 'S'); doc.addImage(im, 'JPEG', M + .2, y + .2, IW - .4, IH - .4); } catch {}
+      let yy = y0;
+      sideL.forEach(({ k, rows, t }) => {
+        font('mr', 6.8, C.mute); spaced(k.toUpperCase(), rx, yy + 3, .3); yy += 5.5;
+        rows.forEach((r) => {
+          let x = rx; if (r.c) { codeChip(r.c, rx, yy + 1.8, t === 'h'); x = rx + 9; }
+          font('r', 8, C.ink); tx(r.L, x, yy + 3); yy += Math.max(5.6, r.L.length * LH(8, 1.25) + 1.6);
+        });
+        yy += 2;
+      });
+      y = y0 + bodyH + 4;
+      steps.forEach((L, k) => {
+        need(L.length * LH(9.4, 1.35) + 2);
+        font('m', 9.4, C.acc); tx(`${k + 1}`, M + 1, y + 3.5);
+        font('r', 9.4, C.ink); tx(L, M + 7, y + 3.5, { lineHeightFactor: 1.35 }); y += L.length * LH(9.4, 1.35) + 1.6;
+      });
+      st.links.forEach((l) => { need(6); font('b', 8.8, C.acc); tx(l.label + ' →', M + 7, y + 3.8); doc.link(M + 7, y, W(l.label) + 6, 5, { url: l.url }); y += 5.5; });
+      y += 4; if (i < N.steps.length - 1 && y < BOT - 30) { hair(y, M, PW - M); y += 6; }
     });
     S.nstep = keep; if (S.pane === 'notice') renderNotice();
   }
+
+  /* ---------- le sommaire, les en-tetes et les pieds de page ---------- */
   const pages = doc.getNumberOfPages();
-  for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(...mute); doc.text(pdfTxt(`COTEO · ${projectName()} · ${i}/${pages}`), PW - M, 297 - 8, { align: 'right' }); }
-  const name = `COTEO ${projectName()} ${p.nom} - ${kind === 'list' ? 'liste de courses' : kind === 'notice' ? 'notice' : 'dossier'}.pdf`.replace(/[\/\\:]/g, '-');
+  if (coverAt.y && secs.length) {
+    doc.setPage(1); let yy = clamp(BOT - 4 - secs.length * 7.6 - 8, coverAt.y + 2, BOT - 4 - secs.length * 7.6 - 8);
+    font('mr', 7, C.mute); spaced('SOMMAIRE', M, yy + 3, .4); yy += 6; hair(yy, M, PW - M, C.pet);
+    secs.forEach((sc) => {
+      font('m', 8.5, C.acc); tx(sc.num, M, yy + 5.2); font('b', 10, C.ink); tx(sc.name, M + 10, yy + 5.2);
+      font('m', 9, C.mute); tx(`p. ${sc.page}`, PW - M, yy + 5.2, { align: 'right' });
+      doc.link(M, yy, CW, 7.6, { pageNumber: sc.page }); yy += 7.6; hair(yy);
+    });
+  }
+  for (let i = 1; i <= pages; i++) {
+    doc.setPage(i);
+    if (i > 1 || kind === 'list') {
+      if (i > 1) {
+        if (mark) doc.addImage(mark.data, 'PNG', M, 10.2, 17, 17 * mark.h / mark.w); else { font('h', 8, C.pet); tx('COTEO', M, 13.5); }
+        font('mr', 6.8, C.mute); spaced((pageSec[i] || '').toUpperCase(), PW - M, 13.4, .35, { align: 'right' }); hair(17, M, PW - M);
+      }
+    }
+    hair(PH - 13, M, PW - M);
+    font('r', 7, C.mute); tx(`${title} · version ${p.nom} · ${today}`, M, PH - 8.6);
+    font('mr', 7, C.mute); tx(`${i} / ${pages}`, PW - M, PH - 8.6, { align: 'right' });
+  }
+  doc.setProperties({ title: `${title} — dossier de fabrication`, subject: `Version ${p.nom}`, creator: 'COTEO', author: 'COTEO' });
+  const name = `COTEO ${title} ${p.nom} - ${kind === 'list' ? 'liste de courses' : kind === 'notice' ? 'notice' : 'dossier'}.pdf`.replace(/[\/\\:]/g, '-');
   const blob = doc.output('blob'), file = new File([blob], name, { type: 'application/pdf' });
   // on a phone, the share sheet offers "Save to Files"; elsewhere the file is downloaded
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -1748,16 +2008,29 @@ function cellRules(L, c) {
   };
 }
 function openCell(ref) {
+  if (S.full) setFull(false);
   const first = !S.selCell; S.selCell = ref; S.cellMsg = ''; document.body.classList.add('celledit'); window.scrollTo({ top: 0 });
   setEditMode(false, true); renderCell(); resize3D();
   if (E.inited) { build3D(); if (first && E.orbit && !E.userView) { E.rBack = E.orbit.r; E.rTo = E.orbit.r * 1.28; } } // step back a little: an open door or drawer must stay in the picture
 }
 // "Modifier" mode: frames every case and explains that a case can be touched. Shown once automatically.
 function setEditMode(on, quiet) { // kept for the first-visit coaching: the dots do the explaining now
-  S.showCells = false; const tip = $('#editTip'); tip.hidden = !on; $('#hint3d').classList.toggle('gone', !!on);
-  clearTimeout(S.editT); if (on) S.editT = setTimeout(() => { tip.hidden = true; $('#hint3d').classList.remove('gone'); }, 8000);
+  S.showCells = false; if (on) { (S.coached || (S.coached = {})).edit = 1; coach('edit', 8000); } else coachOff();
   $('#spots').classList.toggle('call', !!on);
 }
+/* Une seule bulle de conseil sur la 3D, qui dit ce qu'on fait dans le mode en cours, puis s'efface au premier
+   geste : l'ancienne bande « Touchez un crayon… » restait en bas, mangeait la place des boutons, et se
+   superposait aux cotes et a la bulle de mesure pendant qu'on tirait une fleche. */
+const COACH = {
+  edit: ['Touchez un crayon sur le meuble', 'pour changer la case : porte, tiroir, étagère, penderie…', '1 doigt pour tourner · 2 pour zoomer'],
+  size: ['Tirez une flèche', 'pour changer une cote : la case voisine suit, au millimètre', 'Les flèches du bord changent tout le meuble'],
+};
+function coach(mode, ms) {
+  const tip = $('#editTip'), t = COACH[mode]; if (!tip || !t) return;
+  tip.querySelector('b').textContent = t[0]; tip.querySelector('span').textContent = t[1]; tip.querySelector('small').textContent = t[2];
+  tip.hidden = false; clearTimeout(S.editT); S.editT = setTimeout(coachOff, ms || 6000);
+}
+function coachOff() { const tip = $('#editTip'); if (tip) tip.hidden = true; clearTimeout(S.editT); $('#spots').classList.remove('call'); }
 function closeCell() { if (!S.selCell) return; S.selCell = null; setTimeout(() => placeSpots(true), 0); $('#cellSheet').hidden = true; document.body.classList.remove('celledit'); resize3D(); if (E.inited) { build3D(); if (E.rBack) { E.rTo = E.rBack; E.rBack = null; } } updateBar(); }
 /* One leaf or two. Left to itself the app splits a door past 650 mm, which is the sane default but not
    always the wanted one: a 700 mm cupboard with a single door is perfectly normal. With one leaf, the side
@@ -2015,31 +2288,28 @@ function blueprint(p) {
   $('#loading').classList.add('bp');
   return 1350;
 }
-function elevationSVG(p) {
+/* L'elevation cotee, decrite une fois en traits, rectangles et chiffres : l'appli la dessine en SVG, le PDF
+   la retrace en vectoriel avec les memes primitives — le meme plan, au trait pres, a l'ecran et sur papier. */
+function elevationPrims(p) {
   const mods = (p.modules || []).map((m, mi) => ({ m, L: layoutModule(m, zoneFor(m, mi)) }));
-  if (!mods.length) return '';
+  if (!mods.length) return null;
   const GAP = 60;                                            // the gap drawn between two modules
   const totW = mods.reduce((a, o) => a + o.L.W, 0) + GAP * (mods.length - 1);
   const totH = Math.max(...mods.map((o) => o.L.H));
-  const U = 1000 / totW;                                     // drawing units per millimetre
-  const ML = 92, MR = 26, MT = 22, MB = 104;                 // room for the dimension chains
+  // un meuble haut et etroit se dessine a la meme echelle de chiffres qu'un meuble large : la plus grande
+  // des deux cotes fait 1000 unites, au lieu de la largeur seule (le dessin d'une colonne faisait 3 ecrans)
+  const U = 1000 / Math.max(totW, totH);
+  const MR = 26, MT = 22;                                     // the left and bottom margins follow the dimension chains
   const X = (mm) => mm * U, Y = (mm) => (totH - mm) * U;     // y counted from the floor up
   const out = [];
-  const line = (x1, y1, x2, y2, cls) => out.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"${cls ? ` class="${cls}"` : ''}/>`);
-  const rect = (x, y, w, h, cls) => out.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(0, w).toFixed(1)}" height="${Math.max(0, h).toFixed(1)}"${cls ? ` class="${cls}"` : ''}/>`);
-  const txt = (x, y, t, cls) => out.push(`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}"${cls ? ` class="${cls}"` : ''}>${escH(t)}</text>`);
+  const line = (x1, y1, x2, y2, c) => out.push({ k: 'l', x1, y1, x2, y2, c });
+  const rect = (x, y, w, h, c) => out.push({ k: 'r', x, y, w: Math.max(0, w), h: Math.max(0, h), c });
+  const txt = (x, y, t, c, rot) => out.push({ k: 't', x, y, t: String(t), c, rot: !!rot });
   const mm = (v) => unum(v);   // les chiffres du dessin suivent l'unité choisie ; l'unité est rappelée sous le dessin
-  // a dimension line with a tick at each end, the way a drawing marks a size
-  const dimH = (x1, x2, y, label) => {
-    line(x1, y, x2, y, 'dim'); line(x1, y - 9, x1, y + 9, 'dim'); line(x2, y - 9, x2, y + 9, 'dim');
-    txt((x1 + x2) / 2, y - 12, label, 'fig mid');
-  };
-  const dimV = (y1, y2, x, label) => {
-    line(x, y1, x, y2, 'dim'); line(x - 9, y1, x + 9, y1, 'dim'); line(x - 9, y2, x + 9, y2, 'dim');
-    out.push(`<text x="${(x - 14).toFixed(1)}" y="${((y1 + y2) / 2).toFixed(1)}" class="fig end" transform="rotate(-90 ${(x - 14).toFixed(1)} ${((y1 + y2) / 2).toFixed(1)})">${escH(label)}</text>`);
-  };
-  let ox = 0;
-  mods.forEach(({ L }, k) => {
+  const dimH = (x1, x2, y, label) => { line(x1, y, x2, y, 'dim'); line(x1, y - 9, x1, y + 9, 'dim'); line(x2, y - 9, x2, y + 9, 'dim'); txt((x1 + x2) / 2, y - 12, label, 'fig mid'); };
+  const dimV = (y1, y2, x, label) => { line(x, y1, x, y2, 'dim'); line(x - 9, y1, x + 9, y1, 'dim'); line(x - 9, y2, x + 9, y2, 'dim'); txt(x - 14, (y1 + y2) / 2, label, 'fig end', true); };
+  let ox = 0; const hl = [];
+  mods.forEach(({ L }) => {
     const x0 = X(ox);
     rect(x0, Y(L.H), X(L.W), (L.H - L.legs) * U, 'body');                  // the carcass, outline only
     if (L.legs > 0) legXs(L).forEach((lx) => rect(x0 + X(lx), Y(L.legs), X(50), L.legs * U, 'board'));
@@ -2056,24 +2326,62 @@ function elevationSVG(p) {
       else if (c.type === 'coulissant' || c.type === 'rainure') { rect(cx + 2, cy + 2, cw - 4, ch - 4, 'face'); line(cx + cw * .2, cy + ch * .5, cx + cw * .8, cy + ch * .5, 'open'); line(cx + cw * .72, cy + ch * .42, cx + cw * .8, cy + ch * .5, 'open'); line(cx + cw * .72, cy + ch * .58, cx + cw * .8, cy + ch * .5, 'open'); }
       if (c.rod) line(cx + 8, cy + ch * .12, cx + cw - 8, cy + ch * .12, 'thin');
     });
-    // the width of each column, under the drawing
+    // the width of each column, under the drawing (placed below, once every module is known)
     const edges = [0, ...L.dividers.map((d) => d + L.divT / 2), L.W];
-    if (edges.length - 1 <= 5) for (let i = 0; i < edges.length - 1; i++) dimH(x0 + X(edges[i]), x0 + X(edges[i + 1]), Y(0) + 34, mm(edges[i + 1] - edges[i]));
+    if (edges.length - 1 <= 9) for (let i = 0; i < edges.length - 1; i++) hl.push({ a: x0 + X(edges[i]), b: x0 + X(edges[i + 1]), t: mm(edges[i + 1] - edges[i]) });
     ox += L.W + GAP;
+  });
+  // une seule colonne : sa cote est la cote hors tout, on ne l'ecrit pas deux fois
+  if (hl.length === 1) hl.length = 0;
+  /* Les cotes ne se chevauchent jamais : une valeur plus large que sa colonne (ou que son niveau) passe sur
+     une deuxieme rangee, puis une troisieme, et les cotes hors tout s'eloignent d'autant. Les chiffres
+     restent aussi a distance des pieds et du sol, au lieu de s'y coller. */
+  const CH = 19, tw = (t) => String(t).length * CH + 14;     // the width of a figure, in drawing units
+  const rowsOf = (list) => { const end = []; let n = 1;
+    list.forEach((d) => { const c = (d.a + d.b) / 2, w = tw(d.t); let r = end.findIndex((e) => c - w / 2 > e + 10); if (r < 0) r = end.length < 3 ? end.length : end.indexOf(Math.min(...end)); end[r] = c + w / 2; d.r = r; d.c = c; n = Math.max(n, r + 1); });
+    return n; };
+  const yC = Y(0) + 48, nH = hl.length ? rowsOf(hl) : 0;
+  hl.forEach((d) => {
+    line(d.a, yC, d.b, yC, 'dim'); line(d.a, yC - 9, d.a, yC + 9, 'dim'); line(d.b, yC - 9, d.b, yC + 9, 'dim');
+    txt(d.c, d.r ? yC + 6 + 30 * d.r : yC - 12, d.t, 'fig mid');
   });
   // the height of each shelf level of the first column, beside the drawing, then the two overall sizes
   const L0 = mods[0].L;
   const lv = [0, ...L0.cells.filter((c) => c.key.startsWith('0-')).map((c) => c.y + c.h)].filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b);
-  if (lv.length <= 7) for (let i = 0; i < lv.length - 1; i++) dimV(Y(lv[i]), Y(lv[i + 1]), -34, mm(lv[i + 1] - lv[i]));
-  dimV(Y(0), Y(totH), -74, mm(totH));
-  dimH(0, X(totW), Y(0) + 78, mm(totW));
-  const w = 1000 + ML + MR, h = totH * U + MT + MB;
-  return `<svg class="elev" viewBox="${-ML} ${-MT} ${w} ${h}" role="img" aria-label="Élévation cotée : ${dimx(totW, totH)}">${out.join('')}</svg>`;
+  const vl = lv.length <= 11 ? lv.slice(0, -1).map((v, i) => ({ a: -Y(v), b: -Y(lv[i + 1]), t: mm(lv[i + 1] - v) })) : [];
+  const xL = -40, nV = vl.length ? rowsOf(vl) : 1;
+  vl.forEach((d) => {
+    const y1 = -d.a, y2 = -d.b;
+    line(xL, y1, xL, y2, 'dim'); line(xL - 9, y1, xL + 9, y1, 'dim'); line(xL - 9, y2, xL + 9, y2, 'dim');
+    txt(xL - 14 - 34 * d.r, (y1 + y2) / 2, d.t, 'fig end', true);
+  });
+  const xO = xL - 52 - 34 * (nV - 1), yT = (hl.length ? yC + 52 + 30 * (nH - 1) : Y(0) + 48);
+  dimV(Y(0), Y(totH), xO, mm(totH));
+  // la largeur hors tout est la somme des modules : l'intervalle dessine entre deux modules n'existe pas
+  const sameZone = mods.every((o) => String(o.m.zone || 1) === String(mods[0].m.zone || 1));
+  if (sameZone || mods.length === 1) dimH(0, X(totW), yT, mm(totW - GAP * (mods.length - 1)));
+  const ML = -xO + 44, MB = yT - Y(0) + 24;
+  return { prims: out, vb: [-ML, -MT, X(totW) + ML + MR, totH * U + MT + MB], totW: totW - GAP * (mods.length - 1), totH };
+}
+function elevationSVG(p) {
+  const E2 = elevationPrims(p); if (!E2) return '';
+  const f = (v) => v.toFixed(1), cls = (c) => (c ? ` class="${c}"` : '');
+  const body = E2.prims.map((o) => o.k === 'l' ? `<line x1="${f(o.x1)}" y1="${f(o.y1)}" x2="${f(o.x2)}" y2="${f(o.y2)}"${cls(o.c)}/>`
+    : o.k === 'r' ? `<rect x="${f(o.x)}" y="${f(o.y)}" width="${f(o.w)}" height="${f(o.h)}"${cls(o.c)}/>`
+    : `<text x="${f(o.x)}" y="${f(o.y)}"${cls(o.c)}${o.rot ? ` transform="rotate(-90 ${f(o.x)} ${f(o.y)})"` : ''}>${escH(o.t)}</text>`).join('');
+  return `<svg class="elev" viewBox="${E2.vb.map(f).join(' ')}" role="img" aria-label="Élévation cotée : ${dimx(E2.totW, E2.totH)}">${body}</svg>`;
 }
 /* The plan read as a product sheet: one row per fact, label left, value right, hairline between. It replaces
    a paragraph of prose that said less and could not be scanned. */
-function renderSpecs(p, cu, Ls, wTot, hMax, dMax) {
-  if (!cu || !cu.structure) { $('#pSpecs').innerHTML = ''; return; }
+function renderSpecs(p, cu) {
+  const rows = specRows(p, cu);
+  $('#pSpecs').innerHTML = rows.map(([k, v]) => `<div class="specrow"><span>${escH(k)}</span><b>${escH(String(v))}</b></div>`).join('');
+}
+// la fiche, en lignes « libelle, valeur » : l'appli l'affiche, le PDF l'imprime
+function specRows(p, cu) {
+  if (!p || !cu || !cu.structure) return [];
+  const Ls = p.modules.map((m, mi) => layoutModule(m, zoneFor(m, mi)));
+  const wTot = Ls.reduce((a, L) => a + L.W, 0), hMax = Math.max(...Ls.map((L) => L.H)), dMax = Math.max(...Ls.map((L) => L.D));
   const N = S.notice || noticeFor(p, cu);
   const hw = Object.keys(N.hw || {}).filter((k) => N.hw[k]).length;
   const shops = [...new Set(linesFor(S.active).map((l) => l.enseigne).filter(Boolean))].join(', ');
@@ -2091,7 +2399,7 @@ function renderSpecs(p, cu, Ls, wTot, hMax, dMax) {
     ['Montage', [p.duree, ['Facile', 'Moyen', 'Avancé'][clamp(Math.round(+p.difficulte || 2), 1, 3) - 1]].filter(Boolean).join(' · ')],
     ['Enseignes', shops || '—'],
   ];
-  $('#pSpecs').innerHTML = rows.map(([k, v]) => `<div class="specrow"><span>${escH(k)}</span><b>${escH(String(v))}</b></div>`).join('');
+  return rows;
 }
 /* Un meuble agrandi aux fleches au-dela de sa zone : la bulle le disait pendant le geste, puis plus rien.
    La remarque reste sur la proposition tant que c'est vrai, pour qu'on ne commande pas 4 m de meuble pour
@@ -2646,11 +2954,18 @@ function cutSVG(board, SH) {
   board.pieces.forEach((pc) => {
     const x = pc.x * U, y = pc.y * U, pw = pc.w * U, ph = pc.h * U;
     out.push(`<rect x="${(x + M).toFixed(1)}" y="${(y + M).toFixed(1)}" width="${Math.max(0, pw - 2 * M).toFixed(1)}" height="${Math.max(0, ph - 2 * M).toFixed(1)}" class="pc${pc.rot ? ' rot' : ''}"/>`);
-    const cx = x + pw / 2, cy = y + ph / 2, room = Math.min(pw, ph);
-    if (room > 34) {
-      out.push(`<text x="${cx.toFixed(1)}" y="${(cy - 2).toFixed(1)}" class="pcode">${escH(pc.code)}</text>`);
-      if (room > 58) out.push(`<text x="${cx.toFixed(1)}" y="${(cy + 24).toFixed(1)}" class="pdim">${escH(unum(pc.rot ? pc.l : pc.L))} × ${escH(unum(pc.rot ? pc.L : pc.l))}</text>`);
-    } else if (room > 14) out.push(`<text x="${cx.toFixed(1)}" y="${(cy + 6).toFixed(1)}" class="pcode sm">${escH(pc.code)}</text>`);
+    /* Le repere et les cotes d'une piece restent dans la piece : ils courent le long de son grand cote (une
+       piece haute et etroite les porte a la verticale), et ce qui n'y tient pas n'est pas ecrit, plutot que
+       de deborder sur la voisine. */
+    const cx = x + pw / 2, cy = y + ph / 2, along = Math.max(pw, ph), across = Math.min(pw, ph), vert = ph > pw * 1.15;
+    const dims = `${unum(pc.rot ? pc.l : pc.L)} × ${unum(pc.rot ? pc.L : pc.l)}`;
+    const codeW = pc.code.length * 16 + 8, codeS = pc.code.length * 10 + 6, dimW = dims.length * 10.4 + 8, t = [];
+    if (across > 34 && along > codeW) {
+      const two = across > 58 && along > dimW;
+      t.push(`<text x="0" y="${two ? -2 : 9}" class="pcode">${escH(pc.code)}</text>`);
+      if (two) t.push(`<text x="0" y="24" class="pdim">${escH(dims)}</text>`);
+    } else if (across > 16 && along > codeS) t.push(`<text x="0" y="6" class="pcode sm">${escH(pc.code)}</text>`);
+    if (t.length) out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})${vert ? ' rotate(-90)' : ''}">${t.join('')}</g>`);
   });
   return `<svg class="cut" viewBox="-4 -4 ${(w + 8).toFixed(1)} ${(h + 8).toFixed(1)}" role="img" aria-label="Plan de découpe du panneau ${escH(SH.nom)}">${out.join('')}</svg>`;
 }
@@ -2735,23 +3050,67 @@ function liveNumbers() {
 /* La cote dessinee sur le meuble pendant qu'on tire : une ligne a l'echelle, avec ses deux traits de fin et
    la valeur au milieu, exactement comme sur un plan. C'est elle qu'on regarde pendant le geste — la page,
    elle, est en dessous. */
+/* Placer des etiquettes sans qu'elles se chevauchent : chacune essaie d'abord sa place, puis des places
+   de plus en plus loin autour, dans les directions qu'on lui donne, et garde la premiere qui est libre — ni
+   sur une autre etiquette, ni sur un obstacle (un bouton, la bulle de mesure), ni hors du cadre. Faute de
+   mieux, elle garde la place la moins encombree. Sert aux cotes de la 3D, de la photo et de la notice. */
+function placeLabels(items, W, H, busy, opt) {
+  const pad = (opt && opt.pad) ?? 4, m = (opt && opt.margin) ?? 6, rings = (opt && opt.rings) || 7;
+  busy = (busy || []).slice();
+  const over = (r) => busy.reduce((a, b) => a + Math.max(0, Math.min(r.x + r.w, b.x + b.w) + pad - Math.max(r.x, b.x)) * Math.max(0, Math.min(r.y + r.h, b.y + b.h) + pad - Math.max(r.y, b.y)), 0);
+  const inside = (r) => r.x >= m && r.y >= m && r.x + r.w <= W - m && r.y + r.h <= H - m;
+  return items.map((it) => {
+    const dirs = it.dirs || [[0, -1], [0, 1], [1, 0], [-1, 0], [.7, -.7], [-.7, -.7], [.7, .7], [-.7, .7]];
+    const stepX = it.stepX || it.w * .5 + pad, stepY = it.stepY || it.h + pad;
+    let best = null;
+    for (let k = 0; k <= rings && !(best && best.o === 0); k++) {
+      for (const [dx, dy] of (k ? dirs : [[0, 0]])) {
+        let x = it.x + dx * k * stepX, y = it.y + dy * k * stepY;
+        x = clamp(x, m + it.w / 2, W - m - it.w / 2); y = clamp(y, m + it.h / 2, H - m - it.h / 2);
+        const r = { x: x - it.w / 2, y: y - it.h / 2, w: it.w, h: it.h }, o = over(r) + (inside(r) ? 0 : 1e6);
+        if (!best || o < best.o) best = { x, y, r, o };
+        if (o === 0) break;
+      }
+    }
+    busy.push(best.r);
+    return { x: best.x, y: best.y, moved: Math.hypot(best.x - it.x, best.y - it.y) > 3 };
+  });
+}
+// un rectangle d'element, dans le repere d'un autre (pour les obstacles poses sur la 3D)
+const relRect = (el, ref) => { if (!el || el.hidden || !el.offsetParent) return null; const a = el.getBoundingClientRect(), b = ref.getBoundingClientRect(); return a.width ? { x: a.left - b.left, y: a.top - b.top, w: a.width, h: a.height } : null; };
+/* La cote dessinee sur le meuble pendant qu'on tire : une ligne a l'echelle, avec ses deux traits de fin et
+   la valeur au milieu, exactement comme sur un plan. C'est elle qu'on regarde pendant le geste — la page,
+   elle, est en dessous. Deux cotes voisines, une case trop courte, la poignee qu'on tient ou la bulle de
+   mesure : la valeur s'ecarte alors de son trait, avec un fil qui l'y rattache, au lieu de s'y superposer. */
 function liveCotes(segs) {
   const svg = $('#cotes3d'); if (!svg) return;
   if (!segs || !segs.length || !E.cam) { svg.innerHTML = ''; return; }
   const cv = $('#cv3d'), W = cv.clientWidth, H = cv.clientHeight;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const P = (G, x, y, z) => { const v = new THREE.Vector3(x, y, z); G.localToWorld(v); v.project(E.cam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; };
-  const out = [];
+  const lines = [], items = [], busy = [];
   segs.forEach((sg) => {
     const a = P(sg.G, ...sg.a), b = P(sg.G, ...sg.b);
-    const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, nx = -dy / len * 7, ny = dx / len * 7;
+    const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, nx = -uy * 7, ny = ux * 7;
     const cls = sg.hot ? 'cl hot' : 'cl';
-    out.push(`<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" class="${cls}"/>`);
-    [a, b].forEach((q) => out.push(`<line x1="${(q[0] - nx).toFixed(1)}" y1="${(q[1] - ny).toFixed(1)}" x2="${(q[0] + nx).toFixed(1)}" y2="${(q[1] + ny).toFixed(1)}" class="${cls}"/>`));
-    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, txt = dim(sg.v), tw = txt.length * 7.4 + 18;
-    out.push(`<g class="cpill${sg.hot ? ' hot' : ''}" transform="translate(${mx.toFixed(1)} ${my.toFixed(1)})"><rect x="${(-tw / 2).toFixed(1)}" y="-13" width="${tw.toFixed(1)}" height="26" rx="13"/><text y="4.5">${escH(txt)}</text></g>`);
+    lines.push(`<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" class="${cls}"/>`);
+    [a, b].forEach((q) => lines.push(`<line x1="${(q[0] - nx).toFixed(1)}" y1="${(q[1] - ny).toFixed(1)}" x2="${(q[0] + nx).toFixed(1)}" y2="${(q[1] + ny).toFixed(1)}" class="${cls}"/>`));
+    // les deux bouts de la cote sont pris : la valeur ne vient pas s'y poser
+    [a, b].forEach((q) => busy.push({ x: q[0] - 8, y: q[1] - 8, w: 16, h: 16 }));
+    const txt = dim(sg.v), w = txt.length * 7.4 + 18, h = 26, n = [-uy, ux];
+    // d'abord de part et d'autre du trait, puis le long du trait
+    items.push({ x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, w, h, txt, hot: sg.hot, stepX: h + 4, stepY: h + 4,
+      dirs: [n, [-n[0], -n[1]], [ux * 2.2, uy * 2.2], [-ux * 2.2, -uy * 2.2], [n[0] + ux, n[1] + uy], [n[0] - ux, n[1] - uy], [-n[0] + ux, -n[1] + uy], [-n[0] - ux, -n[1] - uy]] });
   });
-  svg.innerHTML = out.join('');
+  const stage = $('#stage3d');
+  [document.querySelector('#grips .grip.on'), $('#gripInfo')].forEach((el) => { const r = relRect(el, stage); if (r) busy.push(r); });
+  const out = lines.slice(), pills = [];
+  placeLabels(items, W, H, busy, { margin: 6, pad: 5 }).forEach((pos, i) => {
+    const it = items[i];
+    if (pos.moved) out.push(`<line x1="${it.x.toFixed(1)}" y1="${it.y.toFixed(1)}" x2="${pos.x.toFixed(1)}" y2="${pos.y.toFixed(1)}" class="cl lead${it.hot ? ' hot' : ''}"/>`);
+    pills.push(`<g class="cpill${it.hot ? ' hot' : ''}" transform="translate(${pos.x.toFixed(1)} ${pos.y.toFixed(1)})"><rect x="${(-it.w / 2).toFixed(1)}" y="-13" width="${it.w.toFixed(1)}" height="26" rx="13"/><text y="4.5">${escH(it.txt)}</text></g>`);
+  });
+  svg.innerHTML = out.join('') + pills.join('');
 }
 // le module tel qu'il est maintenant : pendant le glissement, la 3D est rebatie a chaque image
 const freshMod = (o) => (E.mods || []).find((x) => x.mi === o.mi) || o;
@@ -2763,7 +3122,7 @@ function renderResult() {
   const { Ls, wTot, hMax, dMax } = renderDims(p);
   $('#elevUnit').innerHTML = unitSeg();
   $('#elevCap').textContent = `Cotes en ${UNIT === 'cm' ? 'centimètres' : 'millimètres'}, hors tout. Les cotes sous le dessin sont la largeur de chaque colonne, celles à gauche la hauteur de chaque niveau.`;
-  renderSpecs(p, S.custom[S.active] || {}, Ls, wTot, hMax, dMax);
+  renderSpecs(p, S.custom[S.active] || {});
   $('#pShops').textContent = `${[...new Set(linesFor(S.active).map((l) => l.enseigne).filter(Boolean))].join(' + ')} · ${Ls.some((L) => L.caissons) ? 'caissons du commerce' : 'panneaux sur mesure'} · ${Ls.map((L) => dimx(L.W, L.H, L.D)).join(', ')}`;
   renderSteps(p, Ls);
   const det = Ls.flatMap((L) => L.details).map((x) => x.type === 'passe_cable' ? `passe-câble Ø ${x.dia} mm (${x.face === 'plateau' ? 'plateau' : 'dos'})` : x.type === 'aeration' ? 'aération à l’arrière' : 'fixation anti-basculement');
@@ -2779,7 +3138,7 @@ function renderResult() {
     S.tipWait = true;
     // le conseil attend que le meuble soit monte et pose : pendant le montage, il cacherait le spectacle
     const tip = () => { if (E.rv || E.sweep || !$('#loading').hidden) { setTimeout(tip, 700); return; } S.tipWait = false;
-      if (!S.tipShown && !S.selCell && SPOT.items.length && !document.body.classList.contains('celledit')) { S.tipShown = true; setEditMode(true); } };
+      if (!S.tipShown && !S.selCell && S.stageMode !== 'size' && SPOT.items.length && !document.body.classList.contains('celledit')) { S.tipShown = true; setEditMode(true); } };
     setTimeout(tip, 1200);
   }
 }
@@ -3036,6 +3395,7 @@ function renderBudget(tot, light) {
   if (!p || !S.custom[i]) { box.hidden = true; return; }
   box.hidden = false; const B = S.budget;
   if (!B && !S.bgEdit) {
+    if (box.className === 'budget none' && box.querySelector('.bgadd')) return;   // deja la : on ne le recree pas sous le doigt
     box.className = 'budget none';
     box.innerHTML = `<button type="button" class="bgadd" data-bg="edit">${ICON(BG_PLUS, 16)}<span>Fixer un budget maximum</span></button>`;
     return;
@@ -3152,14 +3512,17 @@ const shopsFor = (it) => (/ikea/i.test(it.enseigne || '') ? ['ikea'] : ['castora
 const isService = (it) => /^service\b|d[ée]coupe des panneaux/i.test(`${it.recherche} ${it.article}`);
 async function loadProducts(lines) {
   const want = lines.filter((it) => /ikea|leroy|casto|brico/i.test(it.enseigne || '') && !isService(it) && !(PROD[pkey(it)] && (PROD[pkey(it)].found || Date.now() - PROD[pkey(it)].at < 6e5)));
-  if (!want.length || prodBusy) return; prodBusy = true;
+  // apres un echec (service indisponible, pas de reseau), on attend avant de redemander : sinon chaque
+  // affichage de la liste relancait la recherche, qui echouait et reaffichait la liste, une dizaine de fois
+  // par seconde — la page clignotait, les boutons fuyaient sous le doigt, la batterie y passait
+  if (!want.length || prodBusy || Date.now() < (S.prodRetry || 0)) return; prodBusy = true;
   try {
     const res = await fetch('api/products', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items: want.map((it) => ({ k: pkey(it), shops: shopsFor(it), q: String(it.recherche || it.article).replace(/^(IKEA|Leroy Merlin|Castorama|Brico D[ée]p[ôo]t)\s+/i, '') })) }) });
-    if (!res.ok) { S.prodFail = true; return; } const d = await res.json(); S.prodFail = !(d.results || []).some((r) => r.found);
+    if (!res.ok) { S.prodFail = true; S.prodRetry = Date.now() + 90000; return; } const d = await res.json(); S.prodRetry = 0; S.prodFail = !(d.results || []).some((r) => r.found);
     (d.results || []).forEach((r) => { PROD[r.k] = { found: r.found, at: Date.now() }; });
     try { localStorage.setItem(PKEY, JSON.stringify(PROD)); } catch {}
     if (S.step === 4 && currentProp()) { renderList(); renderTabs(); if (!$('#cartSheet').hidden) renderCart(); }
-  } catch { S.prodFail = true; } finally { prodBusy = false; if (S.step === 4 && currentProp()) { renderList(); renderTabs(); } }
+  } catch { S.prodFail = true; S.prodRetry = Date.now() + 90000; } finally { prodBusy = false; if (S.step === 4 && currentProp()) { renderList(); renderTabs(); } }
 }
 
 /* Express basket: COTEO walks through the articles shop by shop. One tap opens the product on the shop's site,
@@ -3640,7 +4003,7 @@ function init3D() {
     };
     const fast = E.setFast = (on) => { if (E.fast === on) return; E.fast = on; if (E.key) E.key.shadow.autoUpdate = !on; E.r.setPixelRatio(on ? 1 : Math.min(2, window.devicePixelRatio || 1)); E.dirty = true; };
     cv.addEventListener('pointerdown', (e) => {
-      $('#hint3d').classList.add('gone'); E.rTo = null; E.thTo = null; E.sweep = null; cv.setPointerCapture(e.pointerId);
+      coachOff(); E.rTo = null; E.thTo = null; E.sweep = null; cv.setPointerCapture(e.pointerId);
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); fast(true);
       if (ptrs.size === 1) down = { x: e.clientX, y: e.clientY, moved: false };
       else { if (down) down.moved = true; pinch = dist(); mid = centre(); }
@@ -3678,7 +4041,9 @@ function stageSize() { // the 3D view takes the upper part of the screen and sta
     const h = clamp(nat, window.innerHeight * .34, window.innerHeight * (S.cellFull ? .68 : .52));
     const top = Math.max(0, $('#stage3d').getBoundingClientRect().top);   // the app's own header stays above
     STAGE_H = Math.round(clamp(window.innerHeight - h - top, 190, window.innerHeight));
-  } else STAGE_H = Math.round(clamp(window.innerHeight * .43, 250, 470));
+  } else if (S.full) STAGE_H = Math.round(window.innerHeight);
+  // la 3D prend la moitie de l'ecran : c'est elle qu'on regarde, les reglages defilent dessous
+  else STAGE_H = Math.round(clamp(window.innerHeight * .5, 280, 560));
   document.documentElement.style.setProperty('--stageH', STAGE_H + 'px');
 }
 function resize3D() {
@@ -3695,9 +4060,26 @@ function pick(e) {
   if (hc) openCell(hc.object.userData.cell); else if (!o) closeCell();
 }
 const viewKeys = () => S.view === '3d' && E.inited ? E.opens.map((o) => o.userData.key) : S.keys2d;
-function updateOpenBtn() { const ks = viewKeys(), b = $('#openAll'); b.hidden = !ks.length; const lab = ks.some((k) => getSt(k).target < .5) ? 'Tout ouvrir' : 'Tout fermer'; b.setAttribute('aria-label', lab); b.title = lab; b.classList.toggle('on', lab === 'Tout fermer'); }
+function updateOpenBtn() { const ks = viewKeys(), b = $('#openAll'); b.hidden = !ks.length; const lab = ks.some((k) => getSt(k).target < .5) ? 'Tout ouvrir' : 'Tout fermer'; b.setAttribute('aria-label', lab); b.title = lab;
+  const sp = b.querySelector('span'); if (sp) sp.textContent = lab === 'Tout ouvrir' ? 'Ouvrir' : 'Fermer'; syncDock(); b.classList.toggle('on', lab === 'Tout fermer'); }
 $('#openAll').onclick = () => { const ks = viewKeys(); const open = ks.some((k) => getSt(k).target < .5); ks.forEach((k) => { getSt(k).target = open ? 1 : 0; }); updateOpenBtn(); if (S.view === 'photo') anim2D(); };
-$('#recenter').onclick = () => frame();
+$('#recenter').onclick = () => { frame(); E.dirty = true; };
+/* Plein ecran : la scene quitte la page pour couvrir tout l'ecran, puis y revient a sa place. On la deplace
+   dans le document plutot que de la fixer sur place : son parent est en verre floute, et un element fixe
+   dans du verre reste prisonnier de son cadre. */
+function setFull(on) {
+  on = !!on && S.view === '3d' && S.step === 4;
+  if (on === !!S.full) return;
+  const sw = document.querySelector('.stagewrap'); if (!sw) return;
+  if (on) { if (S.selCell) closeCell(); S.fullPh = document.createComment('scene'); sw.before(S.fullPh); document.body.appendChild(sw); }
+  else if (S.fullPh) { S.fullPh.replaceWith(sw); S.fullPh = null; }
+  S.full = on; document.body.classList.toggle('stagefull', on);
+  const b = $('#fullBtn'); b.setAttribute('aria-pressed', String(on)); b.querySelector('span').textContent = on ? 'Réduire' : 'Agrandir';
+  b.setAttribute('aria-label', on ? 'Réduire la vue' : 'Agrandir la vue en plein écran');
+  resize3D(); if (E.inited) { if (!E.userView) frame(); E.dirty = true; placeSpots(true); placeGrips(true); }
+}
+$('#fullBtn').onclick = () => { tap(8); setFull(!S.full); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.full) setFull(false); });
 let REG = null;
 function register(obj, parts, data, key) {
   obj.userData = { ...data, key, ms: [] }; getSt(key); const R = REG || E; R.opens.push(obj);
@@ -4009,14 +4391,44 @@ function build3D() {
   E.ctr = new THREE.Vector3(0, hAll / 2 * .001, maxD / 2 * .001);
   if (!E.userView) E.orbit.target.copy(E.ctr); // after a change, keep where the user was looking
   E.ext = { w: (maxX + (S.manikin ? 1400 : 0)) * .001, h: hAll * .001 }; E.dirty = true; E.envK = null;
+  // la boite du meuble, dans le repere du groupe racine (en mm) : c'est elle que le cadrage fait tenir a l'ecran
+  E.lbox = { x0: 0, x1: maxX + (S.manikin ? 980 : 0), y0: 0, y1: hAll, z0: 0, z1: maxD + 16 };
   updateOpenBtn(); buildSpots(); buildGrips();
   if (reveal && !REDUCED()) startReveal(reveal);
 }
-function frame() {
-  if (!E.ext) return; E.userView = false; const fov = E.cam.fov * Math.PI / 180;
-  const ext = Math.max(E.ext.w / Math.max(E.cam.aspect, .6), E.ext.h * 1.25, .5);
-  E.orbit.r = clamp(ext / (2 * Math.tan(fov / 2)) * 1.3, .8, 12); E.orbit.theta = .32; E.orbit.phi = 1.2;
+/* Le cadrage : le meuble remplit la bande libre entre les boutons du haut et ceux du bas, ni plus ni moins.
+   On ne devine plus avec une marge forfaitaire : les huit coins de la boite du meuble sont projetes pour de
+   vrai, a l'angle de depart et aux angles que prend la vue pendant le montage, et on recule juste assez pour
+   qu'ils tiennent tous. */
+function stageBand() {
+  const st = $('#stage3d'), rc = st && st.getBoundingClientRect(); const band = { t: 14, b: 14, s: 14 };
+  if (!rc || !rc.height) return band;
+  const top = document.querySelector('.stagewrap .overlay.top'), dock = $('#dock3d');
+  const t = top && top.offsetParent ? top.getBoundingClientRect() : null, d = dock && dock.offsetParent ? dock.getBoundingClientRect() : null;
+  if (t && t.height) band.t = clamp(t.bottom - rc.top + 8, 14, rc.height * .3);
+  if (d && d.height) band.b = clamp(rc.bottom - d.top + 8, 14, rc.height * .3);
+  return band;
+}
+function fitRadius(W, H, band, thetas) {
+  const lb = E.lbox; if (!lb || !E.root) return 4;
+  const o = E.root.position, sc = .001, pts = [];
+  for (const x of [lb.x0, lb.x1]) for (const y of [lb.y0, lb.y1]) for (const z of [lb.z0, lb.z1]) pts.push(new THREE.Vector3(o.x + x * sc, o.y + y * sc, o.z + z * sc));
+  const cam = new THREE.PerspectiveCamera(E.cam.fov, W / H, E.cam.near, E.cam.far), tg = E.orbit.target, phi = E.orbit.phi, sp = Math.sin(phi), v = new THREE.Vector3();
+  const fits = (r, th) => {
+    cam.position.set(tg.x + r * sp * Math.sin(th), tg.y + r * Math.cos(phi), tg.z + r * sp * Math.cos(th)); cam.lookAt(tg); cam.updateMatrixWorld();
+    return pts.every((p) => { v.copy(p).project(cam); const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H; return v.z < 1 && x >= band.s && x <= W - band.s && y >= band.t && y <= H - band.b; });
+  };
+  let need = .5;
+  thetas.forEach((th) => { let lo = .3, hi = 16; if (!fits(hi, th)) { need = Math.max(need, hi); return; } for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (fits(m, th)) hi = m; else lo = m; } need = Math.max(need, hi); });
+  return need;
+}
+function frame(opt) {
+  if (!E.ext) return; E.userView = false; E.orbit.theta = .32; E.orbit.phi = 1.2;
   if (E.ctr) E.orbit.target.copy(E.ctr);
+  const W = (opt && opt.W) || $('#stage3d').clientWidth || 340, H = (opt && opt.H) || STAGE_H, band = (opt && opt.band) || stageBand();
+  if (H - band.t - band.b < 60) { band.t = band.b = 10; }
+  // l'angle de depart, celui ou la vue arrive, et le bout du balayage pendant le montage
+  E.orbit.r = clamp(fitRadius(W, H, band, opt && opt.still ? [.32] : [.32, .04, -.1]), .6, 14);
 }
 /* Progressive render. While you turn the furniture, one quick frame. As soon as the view is still, the app keeps
    rendering it — each frame with the light coming from a slightly different place — and averages the frames:
@@ -4090,7 +4502,7 @@ function placeSpots(force) {
   const cv = $('#cv3d'), W = cv.clientWidth, H = cv.clientHeight;
   const key = E.camKey + '|' + W + '|' + H + '|' + (S.selCell ? S.selCell.ci + '-' + S.selCell.ri + '-' + (S.selCell.pi || 0) : '');
   if (!force && key === SPOT.key) return; SPOT.key = key;
-  const v = new THREE.Vector3(), n = new THREE.Vector3(), d = new THREE.Vector3();
+  const v = new THREE.Vector3(), n = new THREE.Vector3(), d = new THREE.Vector3(), vis = [];
   SPOT.items.forEach(({ b, pl, cell }) => {
     pl.getWorldPosition(v); n.set(0, 0, 1).applyQuaternion(pl.getWorldQuaternion(new THREE.Quaternion()));
     d.copy(E.cam.position).sub(v).normalize();
@@ -4104,6 +4516,21 @@ function placeSpots(force) {
     b.style.opacity = String(clamp(.5 + facing * .6, .62, 1));
     const sel = S.selCell && S.selCell.mi === cell.mi && S.selCell.ci === cell.ci && S.selCell.ri === cell.ri && (S.selCell.pi || 0) === (cell.pi || 0);
     b.classList.toggle('on', !!sel);
+    vis.push({ el: b, x, y, prio: (sel ? 1e9 : 0) + Math.abs(pl.scale.x * pl.scale.y) });
+  });
+  declutter(vis, 32, 23);
+}
+/* Des reperes qui ne se marchent pas dessus : quand le meuble est petit a l'ecran (loin, ou a cote de la
+   silhouette), deux crayons ou deux poignees finissaient l'un sur l'autre. Les plus importants (la case
+   choisie, les grandes cases) gardent leur place ; un voisin trop proche se fait plus petit, et s'il est
+   encore dessus, il s'efface — la case reste accessible d'un appui sur le meuble, ou en zoomant. */
+function declutter(list, full, small) {
+  const kept = [];
+  list.sort((a, b) => b.prio - a.prio).forEach((o) => {
+    const dmin = kept.reduce((m, k) => Math.min(m, Math.hypot(k.x - o.x, k.y - o.y)), Infinity);
+    o.el.classList.toggle('crowd', dmin < full && dmin >= small);
+    if (dmin < small) { o.el.style.display = 'none'; return; }
+    kept.push(o);
   });
 }
 /* ---- ready-made cabinets: the same catalogue the engine used, so a pulled handle can only land on
@@ -4224,10 +4651,9 @@ function setStageMode(m) {
   S.stageMode = m === 'size' ? 'size' : 'edit';
   document.querySelectorAll('#modeSeg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === S.stageMode)));
   document.body.classList.toggle('sizing', S.stageMode === 'size');
-  const h = $('#hint3d');
-  if (h) h.innerHTML = S.stageMode === 'size'
-    ? '<b>Tirez une flèche</b> pour changer une cote · une séparation, et la case voisine suit'
-    : '<b>Touchez un crayon</b> pour modifier une case · 1 doigt pour tourner, 2 pour zoomer';
+  // le premier passage dans chaque mode dit ce qu'on y fait ; ensuite, plus rien ne gene la vue
+  if (!S.coached) S.coached = {};
+  if (!S.coached[S.stageMode] && S.view === '3d') { S.coached[S.stageMode] = 1; coach(S.stageMode, 5500); } else coachOff();
   if (S.stageMode === 'size' && S.selCell) closeCell();
   buildGrips(); placeSpots(true); tap(8);
 }
@@ -4385,13 +4811,16 @@ function placeGrips(force) {
   if (!GRIP.items.length || !E.cam) return;
   const cv = $('#cv3d'), W = cv.clientWidth, H = cv.clientHeight, key = E.camKey + '|' + W + '|' + H;
   if (!force && key === GRIP.key) return; GRIP.key = key;
+  const vis = [];
   GRIP.items.forEach(({ b, o, axis, sep }) => {
     const cur = sep ? ((E.mods || []).find((x) => x.mi === o.mi) || o) : o;   // le module a pu etre rebati pendant le glissement
     const v = sep ? new THREE.Vector3(sep.x, sep.y, cur.L.D + 6) : gripPoint(o, axis); (sep ? cur.G : o.G).localToWorld(v); v.project(E.cam);
     const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H, on = v.z < 1 && x > -20 && x < W + 20 && y > -20 && y < H + 20;
     b.style.display = on ? '' : 'none';
-    if (on) b.style.transform = `translate3d(${Math.round(clamp(x, 16, W - 16))}px, ${Math.round(clamp(y, 16, H - 16))}px, 0) translate(-50%, -50%)`;
+    if (on) { const X = clamp(x, 16, W - 16), Y = clamp(y, 16, H - 16); b.style.transform = `translate3d(${Math.round(X)}px, ${Math.round(Y)}px, 0) translate(-50%, -50%)`; vis.push({ el: b, x: X, y: Y, prio: sep ? (b.classList.contains('on') ? 1e9 : 1) : 1e8 }); }
   });
+  // les fleches du contour d'abord, puis les separations ; celle qu'on tire ne disparait jamais
+  declutter(vis, 40, 28);
 }
 function gripRail(st, axis) {
   const box = $('#grail'); box.innerHTML = ''; st.ticks = [];
@@ -4554,7 +4983,7 @@ function sepDrag(b, o, g) {
 }
 let gripRaf = 0;
 function gripDraw() { if (gripRaf) return; gripRaf = requestAnimationFrame(() => { gripRaf = 0; build3D(); E.dirty = true; placeGrips(true); if (GRIP.live) liveCotes(GRIP.live()); }); }
-function gripStart() { document.body.classList.add('gripping'); if (GRIP.live) liveCotes(GRIP.live()); }
+function gripStart() { coachOff(); document.body.classList.add('gripping'); if (GRIP.live) liveCotes(GRIP.live()); }
 function gripStop() { GRIP.live = null; liveCotes(null); document.body.classList.remove('gripping'); clearTimeout(liveQ); liveQ = 0; liveT = 0; }
 function gripInfo(o, axis, v, note) {
   const z = o.z || DEFZ, max = axis === 'w' ? pos(z.A) : pos(z.B), el = $('#gripInfo');
@@ -4584,7 +5013,9 @@ function renderView() {
   if (!E.ok) S.view = 'photo';
   $('#viewSeg').hidden = !E.ok;
   document.querySelectorAll('#viewSeg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === S.view)));
-  $('#stage3d').hidden = S.view !== '3d'; $('#stagePhoto').hidden = S.view !== 'photo'; $('#recenter').hidden = S.view !== '3d'; $('#hint3d').hidden = S.view !== '3d'; updateManBtn(); $('#adjHint').hidden = S.view !== 'photo'; if (S.view === 'photo') adjShow();
+  if (S.view !== '3d') { setFull(false); coachOff(); }
+  $('#stage3d').hidden = S.view !== '3d'; $('#stagePhoto').hidden = S.view !== 'photo';
+  ['#recenter', '#replayBtn', '#fullBtn'].forEach((q) => { $(q).hidden = S.view !== '3d'; }); updateManBtn(); syncDock(); $('#adjHint').hidden = S.view !== 'photo'; if (S.view === 'photo') adjShow();
   if (S.view === '3d') {
     init3D(); if (!E.ok) return renderView();
     resize3D(); build3D();
@@ -4840,10 +5271,22 @@ function renderStep() {
   g.save(); g.strokeStyle = '#E8590C'; g.fillStyle = '#E8590C'; g.lineWidth = 2;
   if (st.explode && !st.all) centers.forEach((o) => { const a = proj(o.c), b = proj(o.final); if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 20) { g.setLineDash([7, 6]); g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); g.setLineDash([]); head(g, a[0], a[1], b[0], b[1], 11); } });
   g.restore();
-  const seen = {};
-  Object.entries(labelAt).forEach(([c, v]) => { seen[c] = proj(v); });
-  Object.entries(seen).forEach(([c, [x, y]]) => { const lx = clamp(x + 26, 20, Wc - 20), ly = clamp(y - 26, 20, Hc - 20); g.strokeStyle = '#15171A'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y); g.lineTo(lx, ly); g.stroke(); badge(g, lx, ly, c, 13); });
-  centers.forEach((o) => { const [x, y] = proj(o.c); g.font = '800 16px "Geist Mono", ui-monospace, monospace'; const w = g.measureText(o.code).width + 16; g.fillStyle = '#15171A'; rr(g, x - w / 2, y - 13, w, 26, 6); g.fill(); g.fillStyle = '#FFFFFF'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(o.code, x, y + 1); });
+  /* Les reperes des pieces, puis ceux de la quincaillerie, places pour ne jamais se chevaucher ni passer sous
+     l'encadre de quincaillerie ou sous la loupe : sur une etape chargee, les etiquettes s'empilaient. */
+  const obst = [];
+  if (st.hw.length) obst.push({ x: 12, y: 12, w: 330, h: st.hw.length * 30 + 14 });
+  if (detail) obst.push({ x: Wc - 312, y: Hc - 216, w: 300, h: 204 });
+  g.font = '800 16px "Geist Mono", ui-monospace, monospace';
+  const codes = centers.map((o) => { const [x, y] = proj(o.c); return { x, y, w: g.measureText(o.code).width + 16, h: 26, code: o.code }; });
+  const codeAt = placeLabels(codes, Wc, Hc, obst, { margin: 8, pad: 4, rings: 6 });
+  const tags = Object.entries(labelAt).map(([c, v]) => { const [x, y] = proj(v); return { x: x + 26, y: y - 26, w: 30, h: 30, ax: x, ay: y, c, stepX: 18, stepY: 18, dirs: [[1, -1], [-1, -1], [1, 1], [-1, 1], [0, -1], [1, 0], [0, 1], [-1, 0]] }; });
+  const tagAt = placeLabels(tags, Wc, Hc, obst.concat(codes.map((o, i) => ({ x: codeAt[i].x - o.w / 2, y: codeAt[i].y - o.h / 2, w: o.w, h: o.h }))), { margin: 18, pad: 3, rings: 7 });
+  tags.forEach((t, i) => { const q = tagAt[i]; g.strokeStyle = '#15171A'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(t.ax, t.ay); g.lineTo(q.x, q.y); g.stroke(); badge(g, q.x, q.y, t.c, 13); });
+  codes.forEach((o, i) => {
+    const q = codeAt[i];
+    if (q.moved) { g.strokeStyle = '#15171A'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(o.x, o.y); g.lineTo(q.x, q.y); g.stroke(); g.beginPath(); g.arc(o.x, o.y, 3, 0, Math.PI * 2); g.fillStyle = '#15171A'; g.fill(); }
+    g.font = '800 16px "Geist Mono", ui-monospace, monospace'; g.fillStyle = '#15171A'; rr(g, q.x - o.w / 2, q.y - 13, o.w, 26, 6); g.fill(); g.fillStyle = '#FFFFFF'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(o.code, q.x, q.y + 1);
+  });
   if (st.hw.length) {
     const rowH = 30, bw = 330, bh = st.hw.length * rowH + 14; g.fillStyle = '#FFFFFF'; g.strokeStyle = '#15171A'; g.lineWidth = 1.5; rr(g, 12, 12, bw, bh, 8); g.fill(); g.stroke();
     st.hw.forEach(([c, q], i) => { const y = 12 + 7 + rowH * i + rowH / 2; hwIcon(g, 34, y, c); g.fillStyle = '#15171A'; g.font = '800 17px "Geist Mono", ui-monospace, monospace'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(`${q} ×`, 58, y); badge(g, 124, y, c, 11); g.font = '600 12px "Geist", system-ui, sans-serif'; g.fillStyle = '#565D6A'; g.fillText(c === 'H' ? 'poignées' : c === 'I' ? 'pieds' : (HW[c] ? (HW[c].nom.length > 26 ? HW[c].nom.slice(0, 25).trim() + '…' : HW[c].nom) : ''), 142, y); });
@@ -5003,7 +5446,7 @@ renderZones();
 show(-1);
 /* The build the phone is actually running, printed on the home screen. Three rounds were spent wondering
    whether a change had arrived at all; now the answer is on screen. */
-const BUILD = 'coteo-v25';
+const BUILD = 'coteo-v26';
 (() => { const t = $('#buildTag'); if (t) t.textContent = BUILD; })();
 // the first screen is ready: let the launch mark fade out rather than cut
 requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -5012,7 +5455,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
 if (new URLSearchParams(location.search).has('debug')) window.COTEO_DEBUG = { E, S, PH, T, setPhoto, zonePose, ACC, renderResult, generate, drawPhotoView, cellOp, renderCell, linesFor, caisFit, caisSys, caissonLines, frontsOf, layoutModule, noticeFor, zonePt, zonesAroundObstacles, makePdf, cutPlans, renderNotice, renderCut, setUnit,
   // pour la campagne de tests aleatoires
   initCustom, elevationSVG, innerPieces, cellRules, cellCtx, FIN, HANDLES, HFIN, FEET, SHEETS, nestPieces, applyObstacleResults, refreshAll, renderList,
-  realRowHeights, realColWidths, gripFit, gripFloor, gripCeil, gripLims, gripSizes, fitSizes, sepTarget, rowLims, colLims, caseLim, renderWarn, overflowNotes, MIN_CASE, MIN_COL, PANEL_MAX, heroCotes, fitCustom, fitAll, pickBudgetActive, renderBudget, totalOf, planIdea, SHAPES, applyShape, zonesFromShape, rectZone, OBS, curItems, currentProp, renderDims, caisState, caisFit, unmark, dim };
+  realRowHeights, realColWidths, gripFit, gripFloor, gripCeil, gripLims, gripSizes, fitSizes, sepTarget, rowLims, colLims, caseLim, renderWarn, overflowNotes, MIN_CASE, MIN_COL, PANEL_MAX, heroCotes, fitCustom, fitAll, pickBudgetActive, renderBudget, totalOf, planIdea, cutSVG, placeLabels, elevationPrims, liveCotes, frame, fitRadius, stageBand, setFull, SHAPES, applyShape, zonesFromShape, rectZone, OBS, curItems, currentProp, renderDims, caisState, caisFit, unmark, dim };
 /* Developer hook used to render the preview pictures of the project cards: ?shot=tv */
 (function () {
   const id = new URLSearchParams(location.search).get('shot'); if (!id) return;
