@@ -195,6 +195,8 @@ function caissonNeeds(ctx, spec, vi) {
     if (ctx.shops.size && !ctx.shops.has(s.shop)) return;
     if (spec.raised && !s.wall) return;
     if (!spec.raised && s.wallOnly) return;
+    // en kit seulement : un caisson bas de cuisine n'a pas de dessus, il lui faut un plan de travail recoupé
+    if (ctx.kit && s.plinth && !spec.desk) return;
     const needC = s.depth + 20;
     const hs = [...new Set(s.sizes.map((z) => z[1]))].filter((h) => !(ctx.project === 'tv' && h > 800)).sort((a, b) => a - b);
     if (!hs.length) return;
@@ -225,6 +227,8 @@ function pickSystem(ctx, spec, vi, nWant) {
     if (!ctx.mix && ctx.magasin && s.shop !== ctx.magasin && ctx.shops.size && ctx.shops.has(ctx.magasin) && SYSTEMS.some((o) => o.shop === ctx.magasin && o.projects.includes(ctx.project))) return;
     if (spec.raised && !s.wall) return;
     if (!spec.raised && s.wallOnly) return;
+    // en kit seulement : un caisson bas de cuisine n'a pas de dessus, il lui faut un plan de travail recoupé
+    if (ctx.kit && s.plinth && !spec.desk) return;
     if (s.depth + 20 > spec.Cmax) return;
     const tallGuess = spec.Hmax > 1200;
     const heights = [...new Set(s.sizes.map((z) => z[1]))].sort((a, b) => b - a);
@@ -489,7 +493,7 @@ function buildVariant(ctx, vi) {
   mods.forEach((m) => m._slots.forEach((s) => { if (s.d > m.profondeur_mm) tooDeep.set(s.it.nom, [s.d, m.profondeur_mm]); }));
   tooDeep.forEach(([need, have], nom) => notes.push(`${nom} : il faut environ ${MM(need)} de profondeur, le meuble fait ${MM(have)}.`));
   const left = new Map(); mods.forEach((m) => { if (m._leftover >= 60) left.set(m.zone, (left.get(m.zone) || 0) + m._leftover); });
-  left.forEach((mm, zone) => { if (mm >= 100) notes.push(`Zone ${zone} : il reste ${MM(mm)} de large à côté des caissons, à combler avec une étagère sur mesure ou une joue de finition.`); });
+  left.forEach((mm, zone) => { if (mm >= 100) notes.push(ctx.kit ? `Zone ${zone} : il reste ${MM(mm)} de large à côté des meubles. Aucun élément de la gamme n’y tient : gardez-le libre, ou passez en fabrication Mixte pour le combler sur mesure.` : `Zone ${zone} : il reste ${MM(mm)} de large à côté des caissons, à combler avec une étagère sur mesure ou une joue de finition.`); });
   if (ctx.robot && mods.some((m) => !m._raised && m.pieds_mm < 100)) notes.push('Le robot aspirateur ne passera pas sous les éléments posés directement au sol.');
   const anyPanels = mods.some((m) => m.fabrication === 'panneaux');
   if (anyPanels && ctx.level === 'debutant') notes.push('Faites faire les découpes en magasin : elles sont comptées dans la liste de courses.');
@@ -523,7 +527,8 @@ function buildVariant(ctx, vi) {
     ? `Caissons ${sysUsed.join(' et ')} et panneaux sur mesure` : `Structure en ${FIN_NAMES[fin.structure] || fin.structure} découpée aux cotes exactes`;
   const tops = itemsOf(ctx.project).filter((it) => it.kind === 'top' && num(ctx.items[it.id]) > 0).map((it) => it.nom.toLowerCase());
   const proTxt = ctx.project === 'dressing' ? proDressingText(mods) : '';
-  const resume = `${structTxt}, plateau ${FIN_NAMES[fin.plateau] || fin.plateau}${ctx.project === 'bureau' ? ' pour le plan de travail' : ''} : ${proTxt || contentText(placed, mods)}${tops.length ? `, ${joinFr(tops)} sur le dessus` : ''}.`;
+  const noTop = mods.every((m) => m.sans_plateau);
+  const resume = `${structTxt}${ctx.kit && allCais ? ' en kit, sans aucune découpe' : ''}${noTop ? '' : `, plateau ${FIN_NAMES[fin.plateau] || fin.plateau}${ctx.project === 'bureau' ? ' pour le plan de travail' : ''}`} : ${proTxt || contentText(placed, mods)}${tops.length ? `, ${joinFr(tops)} sur le dessus` : ''}.`;
 
   const fronts = mods.reduce((n, m) => n + m.colonnes.reduce((a, c) => a + c.cases.filter((k) => k.type !== 'ouvert').length, 0), 0);
   const parts = mods.reduce((n, m) => n + m.colonnes.reduce((a, c) => a + c.cases.length, 0) + m.colonnes.length + 4, 0);
@@ -535,7 +540,7 @@ function buildVariant(ctx, vi) {
 
   return {
     nom: NOMS[vi], resume, duree, difficulte, enseignes: [], magasin: ctx.magasin,
-    tv: ctx.project === 'tv' && num(ctx.items.tv) > 0, finitions: fin, systeme: allCais && vi === 0 && sysUsed.length === 1 ? { nom: sysUsed[0], shop: mods[0].colonnes.find((c) => c._sys)._sys.shop, front: mods[0].colonnes.find((c) => c._sys)._sys.front, fq: mods[0].colonnes.find((c) => c._sys)._sys.fq } : null,
+    tv: ctx.project === 'tv' && num(ctx.items.tv) > 0, finitions: fin, systeme: allCais && (ctx.kit ? sysUsed.length >= 1 : vi === 0 && sysUsed.length === 1) ? { nom: sysUsed[0], shop: mods[0].colonnes.find((c) => c._sys)._sys.shop, front: mods[0].colonnes.find((c) => c._sys)._sys.front, fq: mods[0].colonnes.find((c) => c._sys)._sys.fq } : null,
     modules: mods.map(clean), liste, attention: [...new Set(notes)].join(' '), caissonFix,
   };
 }
@@ -579,10 +584,15 @@ function layoutAll(ctx, vi, specs, fabWanted, slotsAll, extra) {
     let cols;
     if (sys) {
       m.pieds_mm = pick.legs; m.epaisseur_plateau_mm = pick.topT; m.profondeur_mm = sys.depth;
-      m.hauteur_mm = pick.legs + pick.h + pick.topT; m._plinth = !!sys.plinth;
+      /* En kit seulement, rien ne se coupe : le dessus du caisson fait le dessus du meuble, sans plateau
+         recoupé. Un bureau garde son plateau, mais d'une longueur vendue telle quelle (voir plus bas). */
+      if (ctx.kit && !spec.desk) { m.epaisseur_plateau_mm = 0; m.sans_plateau = 1; }
+      m.hauteur_mm = pick.legs + pick.h + m.epaisseur_plateau_mm; m._plinth = !!sys.plinth;
       cols = pick.widths.map((w) => ({ largeur_mm: w, ref: `${sys.nom}${/caisson/i.test(sys.nom) ? '' : ' caisson'} ${cm(w)} x ${cm(sys.depth)} x ${cm(pick.h)} cm`, _sys: sys, _w: w, _h: pick.h, inner: w - 2 * T, cases: [] }));
       if (spec.desk) {
-        const knee = Math.max(600, spec.Wmax - pick.sum);
+        let knee = Math.max(600, spec.Wmax - pick.sum);
+        // en kit : un plateau de bureau du commerce, de 1 m à 2 m, et le passage des jambes prend ce qui reste
+        if (ctx.kit) { const std = [2000, 1600, 1500, 1400, 1200, 1000].find((L) => L <= spec.Wmax && L - pick.sum >= 600); if (std) { knee = std - pick.sum; m.plateau_kit = std; m.profondeur_plateau_mm = sys.depth + 12 <= 600 ? 600 : 750; } }
         const kc = { largeur_mm: knee, ref: '', vide: true, inner: knee, knee: true, cases: [] };
         if (cols.length > 1) cols.splice(1, 0, kc); else cols.unshift(kc);
         m.largeur_mm = pick.sum + knee;
@@ -617,7 +627,7 @@ function layoutAll(ctx, vi, specs, fabWanted, slotsAll, extra) {
       }
     }
     m.colonnes = cols;
-    m._Hin = m.hauteur_mm - m.epaisseur_plateau_mm - m.pieds_mm - T;
+    m._Hin = m.hauteur_mm - m.epaisseur_plateau_mm - m.pieds_mm - T - (m.sans_plateau ? T : 0);   // en kit, le caisson a son propre dessus
     cols.forEach((c) => { c.used = 0; c.Hin = m._Hin; c.mod = m; });
     return m;
   });
@@ -772,7 +782,7 @@ function design(input) {
      loin, avec un mot pour la seconde. */
   const zones = (input.zones || []).map((z) => z || {});
   if (!zones.some((z) => num(z.A) >= ZMIN.A && num(z.B) >= ZMIN.B && num(z.C) >= ZMIN.C)) throw new Error('no_zone');
-  const ctx = { project, items, custom: Array.isArray(input.custom) ? input.custom : [], zones, fab: input.fab || 'mixte', level: input.level || 'bricoleur', tools: new Set(input.tools || []), shops: shopsIn, mix, magasin,
+  const ctx = { project, items, custom: Array.isArray(input.custom) ? input.custom : [], zones, fab: input.fab || 'mixte', kit: input.fab === 'standard', level: input.level || 'bricoleur', tools: new Set(input.tools || []), shops: shopsIn, mix, magasin,
     ambiance: AMB[input.ambiance] ? input.ambiance : 'bois', robot: !!num(items.robot) };
   return [0, 1, 2].map((vi) => buildVariant(ctx, vi));
 }

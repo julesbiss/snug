@@ -3,7 +3,7 @@
 // Leroy Merlin and Castorama often block automated reads, in which case the app keeps its search link.
 
 export const config = { runtime: 'edge' };
-const BUILD = 'v43';   // shown by the hand check, so a stale answer from a cache or an older deploy is obvious
+const BUILD = 'v44';   // shown by the hand check, so a stale answer from a cache or an older deploy is obvious
 
 const fixEnc = (t) => { try { return /[\u00C2-\u00C5][\u0080-\u00BF]/.test(t) ? decodeURIComponent(escape(t)) : t; } catch { return t; } };
 const json = (body, status = 200, fresh = false) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': fresh ? 'no-store, max-age=0' : 'public, max-age=3600' } });
@@ -30,6 +30,7 @@ const pageHeaders = (ua) => ({
    pas de produit : le lien reste celui de la recherche, ce qui est honnete. */
 const MATCH_MIN = 0.6;
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .replace(/(\d+)[.,](\d)\s*cm\b/g, '$1$2 mm')   // « l.2,2 cm » est une bande de 22 mm : la decimale ne doit pas casser la cote en deux
   .replace(/[^a-z0-9]+/g, ' ')
   .replace(/(\d)(?=[a-z])/g, '$1 ').replace(/([a-z])(?=\d)/g, '$1 ')   // 4x40, 60x42x38, ep18 : des cotes collees aux lettres
   .trim();

@@ -179,7 +179,9 @@ const ITEM_ICONS = {
   pulls: 'M8 31h32v8H8z M10 23h28v8H10z M12 15h24v8H12z', chaussures: 'M6 28h14l6-4 8 2 8 4v8H6z M6 34h36', valises: 'M10 16h28v24H10z M18 16v-6h12v6 M18 22v12 M30 22v12',
   aspirateur: 'M30 6v28 M30 34l-14 6h20v-6z M26 10h8v10h-8z', balais: 'M24 6v22 M16 28h16l4 12H12z M20 34v6 M28 34v6',
   etageres: 'M8 8v32 M40 8v32 M8 18h32 M8 30h32 M8 40h32', classeurs: 'M8 14h14l4 4h14v22H8z M8 22h32', imprimante: 'M14 8h20v10H14z M8 18h32v14H8z M14 28h20v12H14z M34 23h.01' };
-const FABS = [['standard','Tout faits','Caissons du commerce, presque pas de découpe'],['mixte','Mixte','Caissons du commerce + plateau sur mesure'],['sur_mesure','Sur mesure','Panneaux découpés aux cotes exactes']];
+/* « En kit » : rien à découper. Des meubles du commerce, montés tels quels, façades de la même gamme ; le
+   dessus des caissons fait le dessus du meuble. L'id reste « standard » pour les projets déjà enregistrés. */
+const FABS = [['standard','En kit','Meubles du commerce, aucune découpe'],['mixte','Mixte','Caissons du commerce + plateau sur mesure'],['sur_mesure','Sur mesure','Panneaux découpés aux cotes exactes']];
 const LEVELS = [['debutant','Débutant','Je monte un meuble en kit'],['bricoleur','Bricoleur','Je perce et je fixe'],['expert','Expert','Je découpe moi-même']];
 const TOOLS = ['Visseuse','Perceuse','Niveau','Scie sauteuse','Scie circulaire','Ponceuse','Défonceuse'];
 const SHOPS = ['IKEA','Leroy Merlin','Castorama','But','Autoriser le mélange'];
@@ -521,16 +523,25 @@ function zone3(P, s, t, c) { return [0, 1, 2].map((i) => P.o[i] + s * P.r1[i] + 
    la zone, elle, est cotee. */
 const OBS = [
   ['radiateur', 'Radiateur', 120, 'Le meuble ne peut ni le couvrir ni passer devant : il faut le contourner ou passer au-dessus.'],
-  ['tuyau', 'Tuyau', 60, 'Une saignee dans le dos suffit s\'il est fin ; sinon le meuble le contourne.'],
-  ['appui', 'Appui de fenêtre', 40, 'Le meuble s\'arrete dessous, ou le contourne.'],
-  ['prise', 'Prise ou interrupteur', 25, 'Rien a contourner : un passe-cable dans le dos, en face.'],
-  ['plinthe', 'Plinthe', 20, 'Une decoupe dans le bas du dos et des cotes, pour que le meuble touche le mur.'],
+  ['tuyau', 'Tuyau', 60, 'Une saignée dans le dos suffit s’il est fin ; sinon le meuble le contourne.'],
+  ['appui', 'Appui de fenêtre', 40, 'Le meuble s’arrête dessous, ou le contourne.'],
+  ['prise', 'Prise ou interrupteur', 25, 'Rien à contourner : le meuble aura un passe-câble dans le dos, juste en face, à ces cotes.'],
+  ['plinthe', 'Plinthe', 20, 'Une découpe dans le bas du dos et des côtés, pour que le meuble touche le mur.'],
   ['autre', 'Autre', 50, ''],
 ];
 const obsDef = (k) => OBS.find((o) => o[0] === k) || OBS[OBS.length - 1];
 // Le rectangle marque, en millimetres de la zone : x depuis le bord gauche, y depuis le sol.
+/* Une cote de zone pas encore mesurée : l'estimation de l'IA, à défaut une valeur par défaut. Les obstacles
+   en ont besoin pour se lire en millimètres avant qu'on ait tout mesuré. */
+const zoneDim = (z, k, d) => pos(z[k]) || (z.est && pos(z.est[k])) || d;
 function obsMM(z, o) {
-  const A = pos(z.A) || 1000, B = pos(z.B) || 600;
+  const A = zoneDim(z, 'A', 1000), B = zoneDim(z, 'B', 600);
+  /* Des cotes prises au mètre font foi : le rectangle sur la photo s'y recale, même si la zone change de
+     taille ensuite. Sans elles, ce sont les fractions du tracé qui donnent les millimètres. */
+  if (o.mm) {
+    const m = o.mm; Object.assign(o, { s0: clamp(m.x / A, 0, 1), s1: clamp((m.x + m.w) / A, 0, 1), t1: clamp(1 - m.y / B, 0, 1), t0: clamp(1 - (m.y + m.h) / B, 0, 1) });
+    return { x: m.x, w: m.w, y: m.y, h: m.h, d: Math.max(0, num(o.d)) };
+  }
   const s0 = Math.min(o.s0, o.s1), s1 = Math.max(o.s0, o.s1), t0 = Math.min(o.t0, o.t1), t1 = Math.max(o.t0, o.t1);
   return { x: s0 * A, w: Math.max(1, (s1 - s0) * A), y: (1 - t1) * B, h: Math.max(1, (t1 - t0) * B), d: Math.max(0, num(o.d)) };
 }
@@ -641,6 +652,7 @@ function drawZonesOn(g, W, H, zones, sel, full, k) {
       }
       // Les obstacles marques sur ce mur : poses a plat sur la face avant de la zone, hachures.
       (z.obs || []).forEach((ob) => {
+        if (ob.mm) obsMM(z, ob);   // recale le tracé sur les cotes mesurées
         const s0 = Math.min(ob.s0, ob.s1), s1 = Math.max(ob.s0, ob.s1), t0 = Math.min(ob.t0, ob.t1), t1 = Math.max(ob.t0, ob.t1);
         const pts = [[s0, t0], [s1, t0], [s1, t1], [s0, t1]].map(([a, b]) => zonePt(P, a, b, 0));
         path(pts); g.fillStyle = 'rgba(17,54,62,.42)'; g.fill(); g.strokeStyle = '#11363E'; g.lineWidth = 2 * k; g.stroke();
@@ -909,10 +921,14 @@ function renderZones() {
 function renderObs(card, z, i) {
   const wrap = document.createElement('div'); wrap.className = 'obsbox';
   const list = (z.obs || []).map((ob, j) => {
-    const m = obsMM(z, ob), def = obsDef(ob.kind);
-    return `<div class="obsrow" data-j="${j}">
+    const m = obsMM(z, ob), def = obsDef(ob.kind), v = (x) => unum(x).replace(/\s/g, '').replace(',', '.');
+    /* Les cotes de l'obstacle se saisissent : le rectangle tracé (ou deviné par l'IA) place l'obstacle à peu
+       près, le mètre ruban le place au millimètre — et c'est là que le meuble percera son passe-câble. */
+    const fld = (k, lab, val) => `<label class="obsf"><span>${lab}</span><input type="number" inputmode="decimal" min="0" step="${unitStep()}" data-k="${k}" value="${v(val)}"><i class="uu">${UNIT}</i></label>`;
+    return `<div class="obsrow${ob.est ? ' est' : ''}" data-j="${j}">
       <select class="obskind" aria-label="Nature de l’obstacle">${OBS.map(([k, nom]) => `<option value="${k}"${k === ob.kind ? ' selected' : ''}>${nom}</option>`).join('')}</select>
-      <p class="obsdim">${escH(dimx(m.w, m.h))} · à ${escH(dim(m.y))} du sol, à ${escH(dim(m.x))} du bord gauche</p>
+      ${ob.est ? '<p class="obsest">Repéré par l’IA, à peu près : mesurez-le au mètre et corrigez les cotes.</p>' : ''}
+      <div class="obsgrid">${fld('y', 'Bas, depuis le sol', m.y)}${fld('x', 'Depuis le bord gauche', m.x)}${fld('w', 'Largeur', m.w)}${fld('h', 'Hauteur', m.h)}</div>
       <label class="obsd">Dépasse du mur de <input type="number" inputmode="decimal" min="0" step="${unitStep()}" value="${unum(m.d).replace(/\s/g, '').replace(',', '.')}"><span class="uu">${UNIT}</span></label>
       ${def[3] ? `<p class="obshint">${escH(def[3])}</p>` : ''}
       <button type="button" class="link danger obsdel">Retirer</button></div>`;
@@ -931,6 +947,16 @@ function renderObs(card, z, i) {
     const j = +row.dataset.j;
     row.querySelector('.obskind').onchange = (e) => { z.obs[j].kind = e.target.value; z.obs[j].d = obsDef(e.target.value)[2]; renderZones(); drawCotes(); };
     row.querySelector('.obsd input').oninput = (e) => { z.obs[j].d = toMM(e.target.value); };
+    // une cote saisie replace le rectangle dans la zone : x et largeur le long du mur, y et hauteur depuis le sol
+    const ins = [...row.querySelectorAll('.obsgrid input')];
+    const put = () => {
+      const g = {}; ins.forEach((x) => { g[x.dataset.k] = Math.max(0, toMM(x.value) || 0); });
+      z.obs[j].mm = { x: g.x, y: g.y, w: Math.max(5, g.w), h: Math.max(5, g.h) }; z.obs[j].est = false;
+      // sur place, sans tout redessiner : passer d'un champ à l'autre ne doit pas fermer le clavier
+      row.classList.remove('est'); const e = row.querySelector('.obsest'); if (e) e.remove();
+      obsMM(z, z.obs[j]); drawCotes();
+    };
+    ins.forEach((x) => { x.oninput = put; });
     row.querySelector('.obsdel').onclick = () => { z.obs.splice(j, 1); renderZones(); drawCotes(); };
   });
 }
@@ -1247,12 +1273,13 @@ function zoneFor(m, mi) { const zs = S.genZones || S.zones; const k = (parseInt(
 function layoutModule(m, z) {
   z = z || DEFZ;
   const W = pos(m.largeur_mm, z.A, 1000), H = pos(m.hauteur_mm, z.B, 600), D = pos(m.profondeur_mm, z.C, 400);
-  const t = 18, legs = clamp(num(m.pieds_mm), 0, H * .5), topT = clamp(pos(m.epaisseur_plateau_mm, 18), 12, 60);
+  const t = 18, legs = clamp(num(m.pieds_mm), 0, H * .5), topT = m.sans_plateau ? 0 : clamp(pos(m.epaisseur_plateau_mm, 18), 12, 60);   // en kit, le dessus du caisson fait le dessus
   const caissons = m.fabrication === 'caissons', divT = caissons ? 2 * t : t;
   const cols = Array.isArray(m.colonnes) && m.colonnes.length ? m.colonnes : [{ largeur_mm: W, cases: [{ hauteur_mm: H, type: 'ouvert' }] }];
   const innerW = W - 2 * t - (cols.length - 1) * divT;
   const sumW = cols.reduce((s, c) => s + pos(c && c.largeur_mm, 1), 0);
-  const y0 = legs + t, y1 = H - topT;
+  // sans plateau, le caisson garde son propre dessus : les cases s'arrêtent dessous
+  const capT = m.sans_plateau && caissons ? t : 0, y0 = legs + t, y1 = H - topT - capT;
   const cells = [], dividers = [], shelves = [], boxes = [], vdivs = [];
   let x = t;
   cols.forEach((c, ci) => {
@@ -1284,7 +1311,7 @@ function layoutModule(m, z) {
     if (d.type === 'fixation_murale') return { type: d.type };
     return null;
   }).filter(Boolean);
-  return { W, H, D, t, divT, legs, topT, y0, y1, cells, dividers, shelves, vdivs, caissons, boxes, details, raised: num(z.D) > 0 };
+  return { W, H, D, t, divT, legs, topT, topD: num(m.profondeur_plateau_mm) || D + 12, capT, y0, y1, cells, dividers, shelves, vdivs, caissons, boxes, details, raised: num(z.D) > 0 };
 }
 function legXs(L) { const n = Math.max(2, Math.round(L.W / 800) + 1); return Array.from({ length: n }, (_, k) => 20 + (L.W - 90) * k / (n - 1)); }
 /* Sliding doors hang from one rail that runs the length of the furniture: three bays do not get three pairs
@@ -1451,20 +1478,40 @@ async function aiPhoto() {
     const r = d.result || {}, proj = PROJECTS.find((x) => x[0] === r.projet);
     const objs = Object.entries(r.objets || {}).filter(([k, v]) => proj && ENG.itemsOf(proj[0]).some((i) => i.id === k && !i.kind) && +v > 0);
     const z = r.zone || {}, zoneOk = [z.x, z.y, z.w, z.h].every((v) => Number.isFinite(+v)) && +z.w > .05 && +z.h > .05;
-    const notes = (Array.isArray(r.remarques) ? r.remarques : []).slice(0, 4).map(String);
+    const notes = (Array.isArray(r.remarques) ? r.remarques : []).slice(0, 3).map(String);
+    /* Les prises, interrupteurs, radiateurs vus sur le mur : l'IA les place à peu près, en fractions de la
+       photo. Ils deviennent des obstacles de la zone, marqués « à mesurer » : c'est l'utilisateur qui donne
+       la hauteur, la position et la taille au mètre, et le meuble se fait en conséquence. */
+    const KIND = { prise: 'prise', interrupteur: 'prise', radiateur: 'radiateur', tuyau: 'tuyau', plinthe: 'plinthe', appui: 'appui', autre: 'autre' };
+    const obsAI = !zoneOk ? [] : (Array.isArray(r.obstacles) ? r.obstacles : []).slice(0, 8).map((o) => {
+      const k = KIND[String(o && o.type || '').toLowerCase()] || null, f = (v) => +v;
+      if (!k || ![o.x, o.y, o.w, o.h].every((v) => Number.isFinite(f(v)))) return null;
+      const s0 = (f(o.x) - +z.x) / +z.w, s1 = (f(o.x) + f(o.w) - +z.x) / +z.w, t0 = (f(o.y) - +z.y) / +z.h, t1 = (f(o.y) + f(o.h) - +z.y) / +z.h;
+      if (s1 <= 0 || s0 >= 1 || t1 <= 0 || t0 >= 1) return null;          // hors de la zone du meuble : il ne le gêne pas
+      const c = (v) => clamp(v, 0, 1);
+      return { kind: k, label: String(o.type).toLowerCase(), s0: c(s0), s1: Math.max(c(s1), c(s0) + .01), t0: c(t0), t1: Math.max(c(t1), c(t0) + .01), d: obsDef(k)[2], est: true };
+    }).filter(Boolean);
     const lines = [];
     if (proj) lines.push(`<li>Projet : <b>${proj[1]}</b></li>`);
-    if (objs.length) lines.push(`<li>Déjà là : ${objs.map(([k, v]) => { const it = ENG.itemsOf(proj[0]).find((i) => i.id === k); return (+v > 1 ? v + ' × ' : '') + it.nom.toLowerCase(); }).join(', ')}</li>`);
-    if (zoneOk) lines.push('<li>Zone du meuble tracée sur la photo</li>');
+    if (objs.length) lines.push(`<li>À ranger : ${objs.map(([k, v]) => { const it = ENG.itemsOf(proj[0]).find((i) => i.id === k); return (+v > 1 ? v + ' × ' : '') + it.nom.toLowerCase(); }).join(', ')}</li>`);
+    if (zoneOk) lines.push('<li>Emplacement du meuble tracé sur la photo</li>');
+    if (obsAI.length) {
+      const cnt = {}; obsAI.forEach((o) => { cnt[o.label] = (cnt[o.label] || 0) + 1; });
+      const pl = (w, n) => (n > 1 ? ({ tuyau: 'tuyaux' }[w] || w + 's') : w);
+      lines.push(`<li>Sur le mur : ${Object.entries(cnt).map(([w, n]) => `${n} ${pl(w, n)}${w === 'appui' ? ' de fenêtre' : ''}`).join(', ')}. <b>Vous préciserez ${obsAI.length > 1 ? 'leurs' : 'ses'} cotes</b> (hauteur, position, taille) à l’étape suivante.</li>`);
+    }
     notes.forEach((n) => lines.push(`<li class="muted">${unmark(n).replace(/[<>&]/g, '')}</li>`));
     if (!lines.length) { aiCard(el, `<div class="aihead">${SPARK}<b>Rien de particulier repéré</b></div>`); return; }
-    aiCard(el, `<div class="aihead">${SPARK}<b>Repéré par l’IA</b></div><ul class="ailist">${lines.join('')}</ul><div class="rowb"><span class="muted small">Vous gardez la main ensuite.</span><button type="button" class="btn primary sm" id="aiApply">Appliquer</button></div>`);
+    aiCard(el, `<div class="aihead">${SPARK}<b>Ce que l’IA voit sur la photo</b></div><ul class="ailist">${lines.join('')}</ul><div class="rowb"><span class="muted small">Tout reste modifiable ensuite.</span><button type="button" class="btn primary sm" id="aiApply">Utiliser ces infos</button></div>`);
     $('#aiApply').onclick = () => {
       if (proj) S.project = proj[0];
       const it = curItems(); objs.forEach(([k, v]) => { const def = ENG.itemsOf(S.project).find((i) => i.id === k); it[k] = Math.min(def.max || 1, Math.round(+v)); });
-      if (zoneOk) { const c = (v) => clamp(+v, 0, 1); const zz = rectZone(c(z.x), c(z.y), Math.min(c(z.w), 1 - c(z.x)), Math.min(c(z.h), 1 - c(z.y)), { est: r.estimation_mm || null }); S.zones = [zz]; S.sel = 0; }
+      if (zoneOk) { const c = (v) => clamp(+v, 0, 1); const zz = rectZone(c(z.x), c(z.y), Math.min(c(z.w), 1 - c(z.x)), Math.min(c(z.h), 1 - c(z.y)), { est: r.estimation_mm || null }); zz.obs = obsAI.map(({ label, ...o }) => o); S.zones = [zz]; S.sel = 0; S.zonesTouched = true; }
+      /* La forme du nouveau type se pose sans écraser la zone que l'IA vient de tracer : avant, changer de
+         type remplaçait la zone (et ses obstacles) par celles de la forme par défaut. */
+      if (!S.shape || !shapesOf(S.project).some((x) => x.id === S.shape)) applyShape(shapesOf(S.project)[0].id, true);
       S.aiNotes = notes; renderAiNotes(); renderOptions();
-      aiCard(el, `<div class="aihead">${SPARK}<b>Suggestions appliquées</b></div><p class="muted small">Il reste à mesurer : les valeurs grisées sont des estimations.</p>`);
+      aiCard(el, `<div class="aihead">${SPARK}<b>Suggestions appliquées</b></div><p class="muted small">Il reste à mesurer : les valeurs grisées sont des estimations${obsAI.length ? ', comme la place des obstacles repérés' : ''}.</p>`);
       toast('Suggestions de l’IA appliquées');
     };
   } catch (e) { if (S.photo === shot) aiCard(el, `<div class="aihead">${SPARK}<b>Analyse indisponible</b></div><p class="muted small">${aiCopy(e && e.code)}</p>${e && e.detail ? `<p class="mono muted small">${String(e.detail).replace(/[<>&]/g, '')}</p>` : ''}`); }
@@ -1830,7 +1877,9 @@ async function buildPdf(kind, p, cu) {
       if (need(7.2)) head('REPÈRE', 'PIÈCE', 'DIMENSIONS');
       if (i % 2) { fill(C.paper); doc.rect(M, y, CW, 7.2, 'F'); }
       codeChip(x.code, M + 1, y + 3.6);
-      font('r', 9, C.ink); tx(wrap(x.nom, CW - 80)[0], M + 16, y + 4.8);
+      font('r', 9, C.ink); const nm = wrap(x.nom, CW - 80)[0]; tx(nm, M + 16, y + 4.8);
+      // les arêtes à plaquer, juste derrière le nom : c'est en triant les pièces qu'on prépare le fer
+      if (x.chant) { const nw = W(nm); font('r', 7.6, C.mute); const ct = `· chant${x.chant.mm.length > 1 ? 's' : ''} ${x.chant.lab}`; if (M + 16 + nw + 2 + W(ct) < PW - M - 42) tx(ct, M + 16 + nw + 2, y + 4.8); }
       font('mr', 8.6, C.ink); tx(x.dims, PW - M - 1, y + 4.8, { align: 'right' });
       y += 7.2;
     });
@@ -1855,7 +1904,8 @@ async function buildPdf(kind, p, cu) {
     /* ---------- 04 · plans de decoupe ---------- */
     const plans = cutPlans(p, cu, N);
     if (plans.length) {
-      section(kind === 'all' ? '04' : '02', 'Plans de découpe', `À l’échelle, un dessin par panneau à acheter : la feuille à tendre au comptoir de découpe, ou à garder sous les yeux à la scie. Trait de scie compté à ${KERF} mm ; en orange, les pièces tournées, fil du bois en travers.`);
+      const anyCh = N.parts.some((x) => x.chant && x.chant.key !== 'pdt');
+      section(kind === 'all' ? '04' : '02', 'Plans de découpe', `À l’échelle, un dessin par panneau à acheter : la feuille à tendre au comptoir de découpe, ou à garder sous les yeux à la scie. Trait de scie compté à ${KERF} mm ; en orange, les pièces tournées, fil du bois en travers.${anyCh ? ' Trait bleu-vert le long d’un bord : arête à plaquer d’un chant.' : ''}`);
       plans.forEach((g) => {
         const SH = g.sheet, real = g.boards.filter((b) => !b.over), s = CW / SH.L, bh = SH.l * s;
         need(14 + bh + 14);
@@ -1871,6 +1921,8 @@ async function buildPdf(kind, p, cu) {
           b.pieces.forEach((pc) => {
             const x = M + pc.x * s, yy = y + pc.y * s, w = pc.w * s, h = pc.h * s;
             fill(pc.rot ? C.accSoft : C.white); stroke(pc.rot ? C.acc : C.pet, .25); doc.rect(x + .25, yy + .25, Math.max(0, w - .5), Math.max(0, h - .5), 'FD');
+            const segs = chantSegs(pc, x + .25, yy + .25, w - .5, h - .5, 1.6);
+            if (segs.length) { stroke(C.teal, .55); segs.forEach(([x1, y1, x2, y2]) => doc.line(x1, y1, x2, y2)); }
             const along = Math.max(w, h), across = Math.min(w, h), vert = h > w * 1.15, cx = x + w / 2, cy = yy + h / 2;
             const dims = `${unum(pc.rot ? pc.l : pc.L)} × ${unum(pc.rot ? pc.L : pc.l)}`;
             font('m', 8.5); const cwid = W(pc.code); font('r', 6.6); const dwid = W(dims);
@@ -2025,12 +2077,13 @@ function setEditMode(on, quiet) { // kept for the first-visit coaching: the dots
    geste : l'ancienne bande « Touchez un crayon… » restait en bas, mangeait la place des boutons, et se
    superposait aux cotes et a la bulle de mesure pendant qu'on tirait une fleche. */
 const COACH = {
-  edit: ['Touchez un crayon sur le meuble', 'pour changer la case : porte, tiroir, étagère, penderie…', '1 doigt pour tourner · 2 pour zoomer'],
-  size: ['Tirez une flèche', 'pour changer une cote : la case voisine suit, au millimètre', 'Les flèches du bord changent tout le meuble'],
+  // deux lignes courtes : le conseil ne doit pas cacher le haut d'un meuble haut et étroit
+  edit: ['Touchez un crayon pour changer une case', 'porte, tiroir, étagère… · 1 doigt tourne, 2 zooment', ''],
+  size: ['Tirez une flèche pour changer une cote', 'la case voisine suit · les flèches du bord changent tout', ''],
 };
 function coach(mode, ms) {
   const tip = $('#editTip'), t = COACH[mode]; if (!tip || !t) return;
-  tip.querySelector('b').textContent = t[0]; tip.querySelector('span').textContent = t[1]; tip.querySelector('small').textContent = t[2];
+  tip.querySelector('b').textContent = t[0]; tip.querySelector('span').textContent = t[1]; tip.querySelector('small').textContent = t[2]; tip.querySelector('small').hidden = !t[2];
   tip.hidden = false; clearTimeout(S.editT); S.editT = setTimeout(coachOff, ms || 6000);
 }
 function coachOff() { const tip = $('#editTip'); if (tip) tip.hidden = true; clearTimeout(S.editT); $('#spots').classList.remove('call'); }
@@ -2268,7 +2321,7 @@ function renderSteps(p, Ls) {
   const el = $('#pSteps'); el.hidden = true; el.innerHTML = '';
   if (!p || !Ls.some((L) => L.caissons)) return;
   const m = (p.modules || []).find((x) => x.fabrication === 'caissons' && caisSys(x)); if (!m) return;
-  const sys = caisSys(m), legs = num(m.pieds_mm), topT = num(m.epaisseur_plateau_mm) || CT;
+  const sys = caisSys(m), legs = num(m.pieds_mm), topT = topOf(m);
   const heights = [...new Set(sys.sizes.map((x) => x[1]))].sort((a, b) => a - b);
   const h = nearest(heights, Math.round(num(m.hauteur_mm) - legs - topT));
   const widths = [...new Set(sys.sizes.filter((x) => x[1] === h).map((x) => x[0]))].sort((a, b) => a - b);
@@ -2319,7 +2372,8 @@ function elevationPrims(p) {
     L.dividers.forEach((dx) => rect(x0 + X(dx), Y(L.y1), X(L.divT), (L.y1 - L.y0) * U, 'board'));
     L.shelves.forEach((sh) => rect(x0 + X(sh.x), Y(sh.y + L.t), X(sh.w), L.t * U, 'board'));
     L.vdivs.forEach((v) => rect(x0 + X(v.x), Y(v.y + v.h), X(L.t), v.h * U, 'board'));
-    rect(x0, Y(L.y1 + L.topT), X(L.W), L.topT * U, 'board');               // the top
+    if (L.topT) rect(x0, Y(L.y1 + L.topT), X(L.W), L.topT * U, 'board');               // the top
+    if (L.capT) rect(x0, Y(L.y1 + L.capT), X(L.W), L.capT * U, 'board');               // ou le dessus des caissons en kit
     // a façade is marked the way a drawing marks it: a door by its opening diagonal, a drawer by its pull
     L.cells.forEach((c) => {
       const cx = x0 + X(c.x), cy = Y(c.y + c.h), cw = X(c.w), ch = c.h * U;
@@ -2391,10 +2445,10 @@ function specRows(p, cu) {
   const fin = (id) => finById(id).nom;
   const rows = [
     ['Cotes hors tout', dimx(wTot, hMax, dMax)],
-    ['Fabrication', Ls.some((L) => L.caissons) ? 'Caissons du commerce' : 'Panneaux découpés aux cotes'],
+    ['Fabrication', p.modules.every((m) => m.sans_plateau || m.plateau_kit) ? 'Meubles en kit du commerce, sans découpe' : Ls.some((L) => L.caissons) ? 'Caissons du commerce' : 'Panneaux découpés aux cotes'],
     ['Structure', fin(cu.structure)],
     ['Façades', N.parts.some((x) => x.role === 'facade') ? fin(cu.facades) : '—'],
-    ['Plateau', fin(cu.plateau)],
+    ['Plateau', !N.parts.some((x) => x.role === 'plateau') ? 'Dessus des caissons' : N.parts.some((x) => x.kit) ? `${fin(cu.plateau)}, vendu à sa longueur` : fin(cu.plateau)],
     ['Poignées', `${handleById(cu.poignee).nom}, ${hfinById(cu.hfin).nom.toLowerCase()}`],
     ['Pieds', feetById(cu.pieds).nom],
     ['Pièces à monter', `${N.parts.length}`],
@@ -2595,10 +2649,10 @@ function noticeFor(p, cu) {
       L.shelves.forEach((s, i) => shel.push(P(`Étagère ${i + 1}`, mmTxt(s.w, D - 26, t), [s.x, s.y, 6, s.w, t, D - 26], 'struct', { s })));
       // uprights that divide a single case in its width
     } else {
-      L.boxes.forEach((b, i) => cais.push(P(b.ref || `Caisson ${i + 1}`, mmTxt(b.x1 - b.x0, L.y1 - L.legs, D - 6), [b.x0, L.legs, 6, b.x1 - b.x0, L.y1 - L.legs, D - 6], 'caisson', { ref: b.ref })));
+      L.boxes.forEach((b, i) => cais.push(P(b.ref || `Caisson ${i + 1}`, mmTxt(b.x1 - b.x0, L.y1 + L.capT - L.legs, D - 6), [b.x0, L.legs, 6, b.x1 - b.x0, L.y1 + L.capT - L.legs, D - 6], 'caisson', { ref: b.ref })));
     }
     const dos = !L.caissons ? P('Dos, panneau 5 mm', mmTxt(W, L.y1 - L.legs, 5), [0, L.legs, 0, W, L.y1 - L.legs, 6], 'dos') : null;
-    const plat = P('Plateau', mmTxt(W + 0, D + 12, L.topT), [0, L.H - L.topT, 0, W, L.topT, D + 12], 'plateau');
+    const plat = L.topT ? P('Plateau', mmTxt(W + 0, L.topD, L.topT), [0, L.H - L.topT, 0, W, L.topT, L.topD], 'plateau', { kit: num(m.plateau_kit) || 0 }) : null;
     const plinth = hidden ? P(feet.inset ? 'Socle en retrait' : 'Plinthe', mmTxt(W - 2 * feet.inset, L.legs, 18), [feet.inset, 0, D - 18 - feet.inset, W - 2 * feet.inset, L.legs, 18], 'plinthe') : null;
     const fronts = fr.map((f, i) => {
       const nom = { porte: 'Porte', tiroir: 'Façade de tiroir', abattant: 'Abattant', caisse: 'Caisse', coulissant: 'Porte coulissante', rainure: 'Panneau coulissant' }[f.kind];
@@ -2606,11 +2660,12 @@ function noticeFor(p, cu) {
       const th = f.th || 18, z = f.kind === 'rainure' ? D - 14 - (1 - f.lane) * (th + 6) : f.kind === 'coulissant' ? D + 2 + f.lane * (th + 4) : D;
       return P(`${nom} ${i + 1}`, mmTxt(f.w, f.h, th), [f.x, f.y, z, f.w, f.h, th], 'facade', { f });
     });
-    const dboxes = fr.filter((f) => f.kind === 'tiroir').map((f, i) => { const bd = Math.max(100, D - 70), bh = Math.max(40, Math.min(f.h - 30, 180)); return P(`Caisson de tiroir ${i + 1} (4 pièces)`, mmTxt(f.w - 40, bd, bh), [f.x + 20, f.y + 10, D - bd, f.w - 40, bh, bd], 'tiroirbox', { f }); });
+    const dboxes = fr.filter((f) => f.kind === 'tiroir').map((f, i) => { const bd = Math.max(100, D - 70), bh = Math.max(40, Math.min(f.h - 30, 180)); return P(p.systeme ? `Tiroir ${i + 1} de la gamme, tout fait` : `Caisson de tiroir ${i + 1} (4 pièces)`, mmTxt(f.w - 40, bd, bh), [f.x + 20, f.y + 10, D - bd, f.w - 40, bh, bd], 'tiroirbox', { f }); });
     let shown = [];
     const st = (o) => { const news = (o.add || []).map((x) => x.code); const show = shown.concat(news); shown = show; steps.push({ mod, title: mod.label + o.title, show, news, explode: o.explode || null, extra: o.extra || [], markers: o.markers || [], hw: o.hw || [], tools: o.tools || [], text: o.text || [], links: o.links || [], view: o.view || 'front', all: !!o.all }); T_(...(o.tools || [])); };
     const legExtra = (isNew) => legBoxes.map((b) => ({ box: b, isNew }));
     // 1 — pieces
+    const iVerif = steps.length;
     st({ title: 'Vérifier les pièces', all: true, text: [
       'Étalez les pièces sur un carton ou une couverture pour ne pas les rayer.',
       'Vérifiez chaque pièce avec l’onglet Pièces : chaque repère est noté au crayon au dos de la pièce.',
@@ -2664,11 +2719,20 @@ function noticeFor(p, cu) {
     }
     (L.vdivs || []).forEach((v, i) => vdv.push(P(`Séparation verticale ${i + 1}`, mmTxt(v.h, D - 26, t), [v.x, v.y, 6, t, v.h, D - 26], 'struct', { v })));
     const inns = [];
+    /* Dans des caissons d'une gamme du commerce, tablettes et tiroirs intérieurs s'achètent dans la même
+       gamme, à la largeur du caisson : rien à découper, et ils tombent sur les taquets prévus. */
+    const kitIn = !!(p.systeme && L.caissons);
     L.cells.forEach((c) => innerPieces(c, L).forEach((o) => {
-      if (o.kind === 'shelf') inns.push(P(`Étagère intérieure ${inns.length + 1}`, mmTxt(o.w, o.d, t), [o.x, o.y, o.z, o.w, t, o.d], 'struct', { o }));
-      else inns.push(P(`Tiroir caché ${inns.length + 1} (5 pièces)`, mmTxt(o.w, o.d, o.h), [o.x, o.y, o.z, o.w, o.h, o.d], 'struct', { o }));
+      if (o.kind === 'shelf') inns.push(P(kitIn ? `Tablette intérieure ${inns.length + 1} de la gamme` : `Étagère intérieure ${inns.length + 1}`, mmTxt(o.w, o.d, t), [o.x, o.y, o.z, o.w, t, o.d], 'struct', { o, bought: kitIn }));
+      else inns.push(P(kitIn ? `Tiroir intérieur ${inns.length + 1} de la gamme, tout fait` : `Tiroir caché ${inns.length + 1} (5 pièces)`, mmTxt(o.w, o.d, o.h), [o.x, o.y, o.z, o.w, o.h, o.d], 'struct', { o, bought: kitIn }));
     }));
-    if (inns.length) {
+    if (inns.length && kitIn) {
+      const sh = inns.filter((x) => x.o.kind === 'shelf'), dr = inns.filter((x) => x.o.kind === 'drawer');
+      st({ title: 'Aménager l’intérieur', add: inns, explode: [0, 0, 300], tools: [], extra: legExtra(false),
+        text: [sh.length ? `Tablettes ${p.systeme.nom} : ${sh.map((x) => `${x.code} à ${dim(x.o.y - L.y0)} au-dessus du fond`).join(', ')}. Posez-les sur leurs taquets, au trou le plus proche.` : '',
+          dr.length ? `Tiroirs intérieurs ${p.systeme.nom} (${dr.map((x) => x.code).join(', ')}) : montez-les en suivant leur notice et clipsez-les sur leurs coulisses.` : '',
+          'Ces éléments restent derrière la façade : vérifiez que la porte ferme sans frotter.'].filter(Boolean) });
+    } else if (inns.length) {
       const nd = inns.filter((x) => /Tiroir/.test(x.nom)).length, ns = inns.length - nd;
       H('A', ns * 4 + nd * 8); if (nd) { H('G', nd); H('B', nd * 4); }
       st({ title: 'Aménager l’intérieur', add: inns, explode: [0, 0, 300], hw: [['A', ns * 4 + nd * 8]].concat(nd ? [['G', nd], ['B', nd * 4]] : []), tools: ['Foret bois 3 mm'], extra: legExtra(false),
@@ -2686,11 +2750,13 @@ function noticeFor(p, cu) {
           `Vissez chacune avec 4 vis A${L.caissons ? ', dans le fond et sous l’étagère du caisson' : ', dans l’étagère du dessous et celle du dessus'}.`] });
     }
     const verts = L.caissons ? L.boxes.map((b) => b.x0 + t / 2).concat([W - t / 2]) : [t / 2, W - t / 2].concat(L.dividers.map((x) => x + L.divT / 2));
+    if (plat) {
     const nE = verts.length * 2; H('E', nE); H('B', nE * 4);
     st({ title: 'Fixer le plateau', add: [plat], explode: [0, 240, 0], hw: [['E', nE], ['B', nE * 4]], tools: ['Foret bois 3 mm'], extra: legExtra(false),
       markers: verts.flatMap((x) => [80, D - 80].map((zz) => ({ p: [x, L.y1 - 15, zz], c: 'E' }))),
-      text: [`Vissez 2 équerres E en haut de chaque montant, à 80 mm de l’avant et de l’arrière, avec 2 vis B dans le montant.`, `Posez le plateau ${plat.code} : il dépasse de 12 mm à l’avant et affleure à l’arrière. Centrez-le en largeur.`,
+      text: [`Vissez 2 équerres E en haut de chaque montant, à 80 mm de l’avant et de l’arrière, avec 2 vis B dans le montant.`, `Posez le plateau ${plat.code} : il dépasse de ${R0(L.topD - D)} mm à l’avant et affleure à l’arrière. Centrez-le en largeur.`,
         `Vissez par-dessous à travers les équerres avec 2 vis B chacune${finById(cu.plateau).wood ? ', en utilisant les trous oblongs : le bois massif travaille' : ''}.`] });
+    }
     if (plinth) {
       H('B', 4);
       st({ title: feet.inset ? 'Poser le socle en retrait' : 'Poser la plinthe', add: [plinth], explode: [0, 0, 200], hw: [['B', 4]],
@@ -2733,7 +2799,12 @@ function noticeFor(p, cu) {
           'Engagez chaque panneau dans la rainure haute, soulevez, puis laissez-le redescendre dans la rainure basse.'] });
     }
     const drawers = fronts.filter((x) => x.f && x.f.kind === 'tiroir');
-    if (drawers.length) {
+    if (drawers.length && p.systeme) {
+      // les tiroirs de la gamme arrivent tout faits, coulisses comprises : rien à assembler soi-même
+      st({ title: 'Monter et poser les tiroirs', add: dboxes.concat(drawers), explode: [0, 0, 280], tools: ['Tournevis cruciforme'], extra: legExtra(false),
+        text: [`Montez les ${drawers.length} tiroir${drawers.length > 1 ? 's' : ''} ${p.systeme.nom} en suivant leur notice : caisson, coulisses et façade (${drawers.map((d) => d.code).join(', ')}).`,
+          'Réglez les façades avec les vis de réglage pour un jeu régulier de 3 mm tout autour.'] });
+    } else if (drawers.length) {
       H('G', drawers.length); H('A', drawers.length * 8); H('B', drawers.length * 4);
       st({ title: 'Monter et poser les tiroirs', add: dboxes.concat(drawers), explode: [0, 0, 280], hw: [['G', drawers.length], ['A', drawers.length * 8], ['B', drawers.length * 4]], tools: ['Foret bois 3 mm'], extra: legExtra(false),
         markers: drawers.flatMap((d) => [d.f.c.x + 2, d.f.c.x + d.f.c.w - 2].map((x) => ({ p: [x, d.f.c.y + 30, D / 2], c: 'G' }))),
@@ -2775,10 +2846,39 @@ function noticeFor(p, cu) {
         text: pcs.map((d) => d.face === 'plateau' ? `Plateau : percez Ø ${d.dia} mm à la scie cloche, centre à ${dim(d.x)} du bord gauche et ${dim(d.y)} du bord arrière. Emboîtez le passe-câble J.` : `Dos : percez Ø ${d.dia} mm à la scie cloche, centre à ${R0(d.x)} mm du bord gauche et ${R0(d.y)} mm du bas du meuble. Emboîtez le passe-câble J.`)
           .concat(aer.map((d) => `Aération : découpez des fentes sur ${dimx(d.w, d.h)} dans le dos, centrées à ${dim(d.x)} du bord gauche et ${dim(d.y)} du bas (perçages Ø 10 mm en ligne, ou scie sauteuse).`)) });
     }
+    /* 2 — les chants, juste après la vérification : une bande se plaque pièce à plat, sur la table. Une fois
+       le meuble monté, le fer ne passe plus dans les cases. L'étape s'écrit quand toutes les pièces du module
+       existent, puis se range à sa place, derrière « Vérifier les pièces ». */
+    parts.forEach((x) => { const c = chantOf(x, cu, p); if (c) x.chant = c; });
+    const banded = parts.filter((x) => x.chant);
+    if (banded.length) {
+      const keys = [...new Set(banded.map((x) => x.chant.key))], panel = keys.filter((k) => k !== 'pdt');
+      const groups = new Map(); banded.filter((x) => x.chant.key !== 'pdt').forEach((x) => { const g = groups.get(x.chant.lab) || []; g.push(x.code); groups.set(x.chant.lab, g); });
+      const tops = banded.filter((x) => x.chant.key === 'pdt');
+      const lab = { 'avant': 'chant avant', 'avant et 2 bouts': 'avant et 2 bouts', '4 côtés': 'les 4 côtés', '2 côtés': 'les 2 côtés' };
+      const text = [
+        panel.length ? `${panel.length > 1 ? `Le ${panel.map((k) => CHANTS[k].mat).join(' et le ')}, une fois coupés, montrent leur` : `Le ${CHANTS[panel[0]].mat}, une fois coupé, montre son`} âme d’aggloméré, brune : on la cache avec un chant thermocollant ${panel.map((k) => CHANTS[k].col).join(' ou ')} de 22 mm. Plaquez-le maintenant, pièces à plat : une fois le meuble monté, le fer ne passe plus.` : '',
+        panel.length ? `À plaquer : ${[...groups].sort((a_, b_) => b_[1].length - a_[1].length).map(([l, codes]) => `${lab[l] || l} sur ${codeRuns(codes)}`).join(' ; ')}. Sur les plans de découpe, ces arêtes sont doublées d’un trait bleu-vert.` : '',
+        'Coupez chaque bande 3 cm plus longue que l’arête et posez-la colle contre la tranche, en débord des deux côtés.',
+        'Passez le fer à repasser sans vapeur, sur position coton, lentement et en appuyant. Lissez aussitôt avec un chiffon plié ou une cale en bois, le temps que la colle refroidisse.',
+        'Une fois froid, coupez les débords au cutter, puis affleurez les bords avec un coupe-chant ou une cale à poncer grain 120 tenue en biais, sans toucher la face.',
+        banded.some((x) => x.chant.lab === '4 côtés') ? 'Façades : plaquez d’abord le haut et le bas, puis les côtés. La jointure se voit alors du dessus, pas de face.' : '',
+        tops.length ? `Plateau ${tops.map((x) => x.code).join(', ')} : le plan de travail stratifié a son avant déjà fini ; collez le chant de plan de travail sur les 2 bouts coupés, de la même façon.` : ''].filter(Boolean);
+      const tl = ['Fer à repasser', 'Cutter', 'Cale à poncer grain 120']; T_(...tl);
+      steps.splice(iVerif + 1, 0, { mod, title: mod.label + 'Plaquer les chants', show: [], news: banded.map((x) => x.code), explode: null, extra: legExtra(false), markers: [], hw: [], tools: tl, text, links: [], view: 'front', all: true });
+    }
     mods.push(mod); partsAll.push(...parts);
-    const fins = new Map(); [['structure', 'structure'], ['plateau', 'plateau'], ['facades', 'façades']].forEach(([k, lab]) => { if (!fins.has(cu[k])) fins.set(cu[k], []); fins.get(cu[k]).push(lab); });
+    // une finition par matiere vraiment presente : pas de « façades » sur une bibliotheque ouverte, ni de structure sur des caissons du commerce
+    const fins = new Map(); [['structure', 'structure'], ['plateau', 'plateau'], ['facades', 'façades']].forEach(([k, lab]) => { if (k === 'facades' && (p.systeme || !parts.some((x) => x.role === 'facade'))) return; if (k === 'structure' && L.caissons) return; if (k === 'plateau' && (!plat || plat.kit)) return; if (!fins.has(cu[k])) fins.set(cu[k], []); fins.get(cu[k]).push(lab); });
     st({ title: 'Finitions', tools: ['Ponceuse ou cale à poncer', 'Papier abrasif grain 180', 'Pinceau ou chiffon'], extra: legExtra(false),
-      text: ['Poncez toutes les faces visibles au grain 180 dans le sens du fil, puis dépoussiérez.'].concat([...fins].map(([id, labs]) => { const f = finById(id); return f.id === 'blanc' ? `${labs.join(', ')} : mélaminé blanc déjà fini, essuyez simplement.` : f.wood ? `${labs.join(', ')} : appliquez l’huile ${f.id === 'pin' || f.id === 'bouleau' ? 'incolore' : 'teintée ' + f.nom.toLowerCase()} en 2 couches, 6 h de séchage entre les deux.` : `${labs.join(', ')} : sous-couche, puis 2 couches de peinture ${f.nom.toLowerCase()}, 4 h de séchage entre les deux.`; })) });
+      text: ['Poncez toutes les faces visibles au grain 180 dans le sens du fil, puis dépoussiérez.'].concat([...fins].map(([id, labs]) => { const f = finById(id); return f.id === 'blanc' ? `${labs.join(', ')} : mélaminé blanc déjà fini, essuyez simplement.` : f.wood ? `${labs.join(', ')} : appliquez l’huile ${f.id === 'pin' || f.id === 'bouleau' ? 'incolore' : 'teintée ' + f.nom.toLowerCase()} en 2 couches, 6 h de séchage entre les deux.` : `${labs.join(', ')} : sous-couche, puis 2 couches de peinture ${f.nom.toLowerCase()}, 4 h de séchage entre les deux.`; }))
+        .concat([...new Set([...fins.keys()].map((id) => sheetKey(id)))].map((k) => ({
+          // ce qu'on fait des tranches quand il n'y a pas de chant a plaquer : elles sont de la meme matiere que la face
+          pin: 'Les chants du pin sont du bois massif : arrondissez-les d’un coup de cale à poncer et huilez-les avec les faces.',
+          chene: 'Les chants du chêne sont du bois massif : arrondissez-les d’un coup de cale à poncer et huilez-les avec les faces.',
+          bouleau: 'Les chants du contreplaqué montrent ses plis : c’est son style. Poncez-les et huilez-les avec les faces. Pour les cacher, un chant bouleau thermocollant se pose comme un chant mélaminé.',
+          mdf: 'Les chants du MDF boivent la peinture : passez-y deux couches de sous-couche, poncées au grain 240, avant la peinture.' }[k])))
+        .filter(Boolean) });
     H('K', 2);
     st({ title: 'Mettre en place et fixer au mur', view: 'back', hw: [['K', 2]], tools: ['Niveau à bulle', 'Perceuse', 'Foret adapté au mur 6 mm', 'Chevilles adaptées au mur'], extra: legExtra(false),
       markers: [[W * .2, L.y1 - 30, 0], [W * .8, L.y1 - 30, 0]].map((p_) => ({ p: p_, c: 'K' })),
@@ -2831,6 +2931,57 @@ function boardFor(finId, th) {
   return th <= 20 ? SHEETS.mdf : { nom: 'Panneau MDF 30 mm à peindre, 250 × 122 cm', rech: 'panneau mdf 30 mm', L: 2500, l: 1220, prix: 79 };
 }
 const isSheet = (b) => Object.values(SHEETS).includes(b);
+/* ================= les chants =================
+   Un panneau d'aggloméré mélaminé ou plaqué, une fois coupé, montre son âme : des copeaux bruns, pas le
+   blanc ni le noyer de la face. Il faut la cacher avec la bande assortie, un chant thermocollant posé au fer
+   à repasser. Le bois massif (pin et chêne lamellé-collé), le MDF peint et le contreplaqué n'en ont pas
+   besoin : leur tranche est de la même matière que la face, on la ponce, on l'huile ou on la peint avec. */
+const CHANTS = {
+  blanc: { nom: 'Chant thermocollant mélaminé blanc 22 mm, rouleau 5 m', rech: 'chant thermocollant blanc 22 mm', roll: 5000, prix: 5, mat: 'mélaminé blanc', col: 'blanc' },
+  noyer: { nom: 'Chant thermocollant plaqué noyer 22 mm, rouleau 5 m', rech: 'chant thermocollant noyer 22 mm', roll: 5000, prix: 9, mat: 'plaqué noyer', col: 'noyer' },
+  pdt: { nom: 'Chant de plan de travail stratifié blanc 45 mm, 3 m', rech: 'chant plan de travail blanc thermocollant', roll: 3000, prix: 9, mat: 'plan de travail stratifié', col: 'blanc' } };
+const CHANT_OVER = 30;  // une bande se coupe 3 cm plus longue que l'arête : elle déborde des deux côtés, on l'affleure après
+/* Les arêtes à plaquer d'une pièce, en longueurs et en côtés du panneau (L : le grand côté, l : le petit),
+   pour les compter en mètres et les marquer sur le plan de découpe. Seules les arêtes qui se voient : l'avant
+   d'un côté ou d'une étagère, les bouts du fond et du plateau qui affleurent sur les côtés, le tour d'une
+   façade. L'arrière contre le mur, le dessus caché par le plateau, rien. */
+function chantOf(part, cu, p) {
+  const [, , , w, h, d] = part.box;
+  const on = (e, other) => (e >= other ? 'L' : 'l');
+  const mk = (key, edges, lab) => { const ch = CHANTS[key]; if (!ch) return null; const L = Math.min(2, edges.filter(([, s]) => s === 'L').length); return { key, mm: edges.map(([e]) => Math.round(e)), L, l: Math.min(2, edges.length - L), lab }; };
+  if (part.role === 'struct') {
+    if (part.bought || (part.o && part.o.kind === 'drawer')) return null;
+    const k = sheetKey(cu.structure), e = Math.max(w, h);
+    if (part.nom === 'Fond') return mk(k, [[e, on(e, d)], [d, on(d, e)], [d, on(d, e)]], 'avant et 2 bouts');
+    return mk(k, [[e, on(e, d)]], 'avant');
+  }
+  if (part.role === 'facade') {
+    if (p.systeme) return null;
+    const k = sheetKey(cu.facades);
+    if (part.f && part.f.kind === 'rainure') return mk(k, [[h, on(h, w)], [h, on(h, w)]], '2 côtés');
+    return mk(k, [[w, on(w, h)], [w, on(w, h)], [h, on(h, w)], [h, on(h, w)]], '4 côtés');
+  }
+  if (part.role === 'plateau' && !part.kit) {
+    const b = boardFor(cu.plateau, h);
+    if (isSheet(b)) return mk(sheetKey(cu.plateau), [[w, on(w, d)], [d, on(d, w)], [d, on(d, w)]], 'avant et 2 bouts');
+    if (/stratifié/.test(b.nom)) return mk('pdt', [[d, on(d, w)], [d, on(d, w)]], '2 bouts');
+  }
+  return null;
+}
+// Une suite de repères, resserrée : « 2 à 14, 16 » plutôt que treize numéros à la file. « 1-2 », « 1-3 »… gardent leur module.
+function codeRuns(codes) {
+  const out = []; let run = [];
+  const split = (c) => { const m = /^(.*?)(\d+)$/.exec(c); return m ? [m[1], +m[2]] : [c, NaN]; };
+  const flush = () => { if (!run.length) return; out.push(run.length > 2 ? `${run[0]} à ${run[run.length - 1]}` : run.join(', ')); run = []; };
+  codes.forEach((c) => { const [pre, n] = split(c), last = run.length ? split(run[run.length - 1]) : null; if (last && last[0] === pre && last[1] + 1 === n) run.push(c); else { flush(); run.push(c); } });
+  flush(); return out.join(', ');
+}
+// Les mètres de chant d'une notice, par bande à acheter, débords compris.
+function chantTotals(N) {
+  const by = new Map();
+  N.parts.forEach((x) => { if (!x.chant) return; const g = by.get(x.chant.key) || { ch: CHANTS[x.chant.key], mm: 0, codes: [] }; g.mm += x.chant.mm.reduce((a, e) => a + e + CHANT_OVER, 0); g.codes.push(x.code); by.set(x.chant.key, g); });
+  return [...by.values()];
+}
 const faceArea = (b) => { const d = [b[3], b[4], b[5]].sort((x, y) => y - x); return d[0] * d[1] / 1e6; };
 function materialLines(p, cu, N, mg) {
   const out = [], by = (role) => N.parts.filter((x) => x.role === role);
@@ -2850,15 +3001,30 @@ function materialLines(p, cu, N, mg) {
       detail: `${g.what.toLowerCase()} · ${m2.toFixed(2).replace('.', ',')} m² de pièces, calepinées sur ${q} panneau${q > 1 ? 'x' : ''}` });
   });
   const tops = new Map();
-  by('plateau').forEach((x) => { const [, , , w, th, d] = x.box, b = boardFor(cu.plateau, th); if (isSheet(b)) return;
+  /* Un bureau en kit : un plateau vendu à sa longueur, posé tel quel. Pas de plan de travail à recouper. */
+  by('plateau').filter((x) => x.kit).forEach((x) => { const [, , , , , d] = x.box, f = finById(cu.plateau), Lc = Math.round(x.kit / 10), Dc = Math.round(d / 10);
+    out.push({ qte: 1, article: `Plateau de bureau ${f.wood ? 'aspect ' + f.nom.toLowerCase() : f.nom.toLowerCase()} ${Lc} × ${Dc} cm, prêt à poser`, enseigne: p.systeme ? p.systeme.shop : mg, recherche: `plateau bureau ${Lc}x${Dc}`, need: `${Lc} cm`, detail: 'longueur du commerce, sans découpe', prix: Math.round(x.kit * (f.wood ? .08 : .03)) }); });
+  by('plateau').forEach((x) => { if (x.kit) return; const [, , , w, th, d] = x.box, b = boardFor(cu.plateau, th); if (isSheet(b)) return;
     const strips = Math.max(1, Math.floor(b.l / Math.max(1, d))), pieces = Math.ceil(w / b.L) * Math.max(1, Math.ceil(d / b.l));
     const g = tops.get(b.nom) || { b, n: 0, cuts: [] }; g.n += Math.ceil(pieces / strips); g.cuts.push(dimx(w, d)); tops.set(b.nom, g); });
   tops.forEach(({ b, ...g }) => out.push({ qte: g.n, article: b.nom, enseigne: mg, recherche: b.rech, detail: `plateau recoupé à ${g.cuts.join(', ')}`, prix: g.n * b.prix }));
+  /* Le chant assorti : sans lui, chaque coupe d'un panneau mélaminé ou plaqué laisse voir l'aggloméré.
+     Compté arête par arête, débords compris, et vendu au rouleau. */
+  chantTotals(N).forEach((g) => { const q = Math.max(1, Math.ceil(g.mm / g.ch.roll));
+    out.push({ qte: q, article: g.ch.nom, enseigne: mg, recherche: g.ch.rech, prix: q * g.ch.prix,
+      detail: `${(g.mm / 1000).toFixed(1).replace('.', ',')} m d’arêtes à plaquer sur ${g.codes.length} pièce${g.codes.length > 1 ? 's' : ''}, au fer à repasser` }); });
   const crates = by('caisse').length;
   if (crates) out.push({ qte: crates, article: 'Caisse en bois de pin, type caisse à vin', enseigne: mg, recherche: 'caisse bois pin rangement', detail: 'si vous n’en avez pas déjà', prix: crates * 12 });
   const saw = S.tools.has('Scie circulaire') || S.tools.has('Scie sauteuse');
-  const struct = by('struct'), boxes = by('tiroirbox'), backs = by('dos');
-  const cuts = struct.length + fronts.length * (p.systeme ? 0 : 1) + boxes.length * 4 + backs.length + by('plateau').length;
+  const struct = by('struct').filter((x) => !x.bought), boxes = p.systeme ? [] : by('tiroirbox'), backs = by('dos');
+  const inB = by('struct').filter((x) => x.bought), sysN = p.systeme ? p.systeme.nom.replace(/\s+caisson.*$/i, '') : '', sysQ = sysN.replace(/^(IKEA|Castorama|Leroy Merlin)\s+/, '');
+  const inS = inB.filter((x) => x.o.kind === 'shelf').length, inD = inB.length - inS;
+  if (inS) out.push({ qte: inS, article: `Tablette ${sysN}`, enseigne: p.systeme.shop, recherche: `${sysQ} tablette`, detail: 'aménagement intérieur, à la largeur des caissons', prix: inS * 10 });
+  if (inD) out.push({ qte: inD, article: `Tiroir intérieur ${sysN}`, enseigne: p.systeme.shop, recherche: `${sysQ} tiroir intérieur`, detail: 'derrière les portes, coulisses comprises', prix: inD * 30 });
+  // un tiroir de la gamme s'achète tout fait, avec ses coulisses, à la largeur du caisson
+  if (p.systeme && by('tiroirbox').length) { const n = by('tiroirbox').length, nm = p.systeme.nom.replace(/^(IKEA|Castorama|Leroy Merlin)\s+/, '').replace(/\s+caisson.*$/i, '');
+    out.push({ qte: n, article: `Tiroir ${p.systeme.nom.replace(/\s+caisson.*$/i, '')} complet, coulisses comprises`, enseigne: p.systeme.shop, recherche: `${nm} tiroir`, detail: 'à la largeur des caissons', prix: n * 25 }); }
+  const cuts = struct.length + fronts.length * (p.systeme ? 0 : 1) + boxes.length * 4 + backs.length + by('plateau').filter((x) => !x.kit).length;
   if ((struct.length || (fronts.length && !p.systeme)) && (!saw || S.level === 'debutant')) out.push({ qte: 1, article: `Découpe des panneaux en magasin (≈ ${cuts} coupes)`, enseigne: mg, recherche: 'service découpe bois', detail: 'tarif indicatif, selon le magasin', prix: cuts });
   return out;
 }
@@ -2871,7 +3037,7 @@ const KERF = 4;        // le trait d'une lame, en mm : il part en sciure à chaq
 // La face d'une pièce, c'est ses deux plus grandes cotes ; la troisième est son épaisseur.
 function facePiece(part, nom) {
   const [, , , w, h, d] = part.box, s = [w, h, d].slice().sort((a, b) => b - a);
-  return { code: part.code, nom: nom || part.nom, L: Math.round(s[0]), l: Math.round(s[1]), th: Math.round(s[2]) };
+  return { code: part.code, nom: nom || part.nom, L: Math.round(s[0]), l: Math.round(s[1]), th: Math.round(s[2]), ch: part.chant && part.chant.key !== 'pdt' ? { L: part.chant.L, l: part.chant.l } : null };
 }
 // Un caisson de tiroir, c'est cinq panneaux à découper, pas un bloc.
 function drawerPanels(part) {
@@ -2937,14 +3103,14 @@ function cutPlans(p, cu, N) {
   const grp = (sheet, what, pieces) => { if (!sheet || !pieces.length) return; const g = bucket.get(sheet.nom) || { sheet, whats: [], raw: [] }; g.whats.push(what); g.raw.push(...pieces); bucket.set(sheet.nom, g); };
   /* Un tiroir cache, c'est cinq panneaux, pas un bloc : sans ca, un dressing a neuf tiroirs caches
      annoncait neuf pieces a decouper la ou il en faut quarante-cinq. */
-  const struct = by('struct'), hidden = struct.filter((x) => x.o && x.o.kind === 'drawer');
+  const struct = by('struct').filter((x) => !x.bought), hidden = struct.filter((x) => x.o && x.o.kind === 'drawer');
   grp(SHEETS[sheetKey(cu.structure)], 'Structure', struct.filter((x) => !hidden.includes(x)).map((x) => facePiece(x)));
   if (hidden.length) grp(SHEETS.ply12, 'Tiroirs cachés', hidden.flatMap(drawerPanels));
   if (!p.systeme) grp(SHEETS[sheetKey(cu.facades)], 'Façades', by('facade').map((x) => facePiece(x)));
   grp(SHEETS.ply5, 'Dos', by('dos').map((x) => facePiece(x)));
-  const boxes = by('tiroirbox'); if (boxes.length) grp(SHEETS.ply12, 'Caissons de tiroir', boxes.flatMap(drawerPanels));
+  const boxes = p.systeme ? [] : by('tiroirbox'); if (boxes.length) grp(SHEETS.ply12, 'Caissons de tiroir', boxes.flatMap(drawerPanels));
   // un plateau de 18 mm se taille dans le meme panneau que la structure : il partage ses chutes
-  by('plateau').forEach((x) => { const b = boardFor(cu.plateau, x.box[4]); if (isSheet(b)) grp(b, 'Plateau', [facePiece(x)]); });
+  by('plateau').forEach((x) => { if (x.kit) return; const b = boardFor(cu.plateau, x.box[4]); if (isSheet(b)) grp(b, 'Plateau', [facePiece(x)]); });
   return [...bucket.values()].map((g) => {
     const ps = fitPieces(g.raw, g.sheet), w = g.whats;
     const what = w.length > 1 ? `${w.slice(0, -1).join(', ')} et ${w[w.length - 1].toLowerCase()}` : w[0];
@@ -2952,6 +3118,18 @@ function cutPlans(p, cu, N) {
   });
 }
 // Le plan d'un panneau : le panneau à l'échelle, les pièces dedans avec leur repère, les chutes en clair.
+/* Les arêtes plaquées d'une pièce posée dans le panneau, en segments : un second trait, en retrait du bord,
+   le long de chaque arête à plaquer. Ses grands côtés courent dans le sens de la longueur du panneau, sauf
+   quand la pièce est tournée. Un chant sur un côté va en bas (ou à gauche), deux chants sur les deux. */
+function chantSegs(pc, x, y, w, h, ins) {
+  const ch = pc.ch; if (!ch || w <= 0 || h <= 0) return [];
+  const k = Math.min(ins, w / 6, h / 6), hz = pc.rot ? ch.l : ch.L, vt = pc.rot ? ch.L : ch.l, out = [];
+  if (hz >= 1) out.push([x + k, y + h - k, x + w - k, y + h - k]);
+  if (hz >= 2) out.push([x + k, y + k, x + w - k, y + k]);
+  if (vt >= 1) out.push([x + k, y + k, x + k, y + h - k]);
+  if (vt >= 2) out.push([x + w - k, y + k, x + w - k, y + h - k]);
+  return out;
+}
 function cutSVG(board, SH) {
   const W = SH.L, H = SH.l, U = 1000 / W, M = 2;
   const w = W * U, h = H * U, out = [];
@@ -2959,6 +3137,8 @@ function cutSVG(board, SH) {
   board.pieces.forEach((pc) => {
     const x = pc.x * U, y = pc.y * U, pw = pc.w * U, ph = pc.h * U;
     out.push(`<rect x="${(x + M).toFixed(1)}" y="${(y + M).toFixed(1)}" width="${Math.max(0, pw - 2 * M).toFixed(1)}" height="${Math.max(0, ph - 2 * M).toFixed(1)}" class="pc${pc.rot ? ' rot' : ''}"/>`);
+    // les arêtes à plaquer d'un chant : un trait épais, comme sur une fiche de débit d'atelier
+    chantSegs(pc, x + M, y + M, pw - 2 * M, ph - 2 * M, 12).forEach(([x1, y1, x2, y2]) => out.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" class="edge"/>`));
     /* Le repere et les cotes d'une piece restent dans la piece : ils courent le long de son grand cote (une
        piece haute et etroite les porte a la verticale), et ce qui n'y tient pas n'est pas ecrit, plutot que
        de deborder sur la voisine. */
@@ -2997,7 +3177,7 @@ function linesFor(i) {
     out.push({ qte: packs, article: g ? `Coulisses de tiroir à billes ${slide} mm (paire)` : `${it.nom}, ${it.unit}`, enseigne: mg, recherche: it.rech, need: g ? `${slide} mm` : '', detail: `repère ${c} · ${q} nécessaire${q > 1 ? 's' : ''}`, prix: packs * it.pp }); });
   const allCais = p.modules.every((m) => m.fabrication === 'caissons');
   const used = new Map(); [['structure', 'structure'], ['plateau', 'plateau'], ['facades', 'façades']].forEach(([k, lab]) => {
-    if (k === 'structure' && allCais) return; if (k === 'facades' && p.systeme) return; if (k === 'facades' && !N.parts.some((x) => x.role === 'facade')) return;
+    if (k === 'structure' && allCais) return; if (k === 'facades' && p.systeme) return; if (k === 'plateau' && !N.parts.some((x) => x.role === 'plateau' && !x.kit)) return; if (k === 'facades' && !N.parts.some((x) => x.role === 'facade')) return;
     const id = cu[k]; if (id === 'blanc') return; if (!used.has(id)) used.set(id, []); used.get(id).push(lab); });
   // le pin et le bouleau prennent la meme huile incolore : un seul pot, pas deux lignes identiques
   const pots = new Map();
@@ -3687,6 +3867,8 @@ function renderFeet() {
 function renderCustom() {
   const cu = S.custom[S.active], p = currentProp(); if (!cu || !p) return;
   const n = frontsCount(p), floorMods = p.modules.some((m, mi) => { const L = layoutModule(m, zoneFor(m, mi)); return L.legs > 0 && !L.raised; });
+  // en kit, pas de plateau : le dessus des caissons, de la couleur de la gamme. Rien à choisir.
+  const grpTop = document.querySelector('.sw[data-group="plateau"]'); if (grpTop) grpTop.closest('.grp').hidden = p.modules.every((m) => m.sans_plateau);
   fillSw('structure', FIN, cu.structure); fillSw('plateau', FIN, cu.plateau); fillSw('facades', FIN, cu.facades); fillSw('hfin', HFIN, cu.hfin);
   $('#grpFeet').hidden = !floorMods; $('#noFeet').hidden = floorMods; if (floorMods) renderFeet();
   renderHandles();
@@ -3755,6 +3937,7 @@ function drawProjection() {
     }
     g.fillRect(...R(0, L.legs, L.W, L.t)); g.fillRect(...R(0, L.y0, L.t, L.y1 - L.y0)); g.fillRect(...R(L.W - L.t, L.y0, L.t, L.y1 - L.y0));
     L.dividers.forEach((x) => g.fillRect(...R(x, L.y0, L.divT, L.y1 - L.y0)));
+    if (L.capT) g.fillRect(...R(0, L.y1, L.W, L.capT));   // le dessus des caissons en kit
     L.shelves.forEach((s) => g.fillRect(...R(s.x, s.y, s.w, L.t)));
     L.cells.forEach((c) => {
       if (c.rod) { const [rx, ry, rw] = R(c.x + 10, c.y + c.h - 60, c.w - 20, 0); g.fillStyle = '#B9BDC1'; g.fillRect(rx, ry - Math.max(2, 12 * k), rw, Math.max(2, 12 * k)); }
@@ -3797,7 +3980,7 @@ function drawProjection() {
       hits.push({ x0: bb[0], y0: bb[1], x1: bb[2], y1: bb[3], key: f.key });
     });
     const [tx, ty, tw, th] = R(-6, L.H - L.topT, L.W + 12, L.topT);
-    g.fillStyle = pP; g.fillRect(tx, ty, tw, Math.max(3, th)); g.strokeStyle = 'rgba(0,0,0,.3)'; g.strokeRect(tx, ty, tw, Math.max(3, th));
+    if (L.topT) { g.fillStyle = pP; g.fillRect(tx, ty, tw, Math.max(3, th)); g.strokeStyle = 'rgba(0,0,0,.3)'; g.strokeRect(tx, ty, tw, Math.max(3, th)); }
     L.details.filter((d) => d.type === 'passe_cable' && d.face === 'plateau').forEach((d) => { g.fillStyle = '#111'; g.beginPath(); g.ellipse(X(d.x), ty + 1, d.dia / 2 * sx, Math.max(2, d.dia * .12 * sy), 0, 0, Math.PI * 2); g.fill(); });
     g.restore();
   });
@@ -4164,7 +4347,8 @@ function buildModule(G, L, mi, M, feet) {
   bx(W, L.y1 - L.legs, 6, M.mS, 0, L.legs, 0, G);
   L.dividers.forEach((x) => bx(L.divT, L.y1 - L.y0, D - 6, M.mS, x, L.y0, 6, G));
   L.shelves.forEach((s) => bx(s.w, t, D - 26, M.mS, s.x, s.y, 6, G));
-  bx(W, L.topT, D + 12, M.mP, 0, H - L.topT, 0, G);
+  if (L.topT) bx(W, L.topT, L.topD, M.mP, 0, H - L.topT, 0, G);
+  if (L.capT) L.boxes.forEach((b) => bx(b.x1 - b.x0, L.capT, D - 6, M.mS, b.x0, H - L.capT, 6, G));   // le dessus de chaque caisson en kit
   L.cells.forEach((c) => addInner(G, c, L, M));
   frontsOf(L, mi).forEach((f) => addFront(G, f, L, M));
   addDetails(G, L); addProps(G, L);
@@ -4550,9 +4734,31 @@ function placeSpots(force) {
     b.style.opacity = String(clamp(.5 + facing * .6, .62, 1));
     const sel = S.selCell && S.selCell.mi === cell.mi && S.selCell.ci === cell.ci && S.selCell.ri === cell.ri && (S.selCell.pi || 0) === (cell.pi || 0);
     b.classList.toggle('on', !!sel);
-    vis.push({ el: b, x, y, prio: (sel ? 1e9 : 0) + Math.abs(pl.scale.x * pl.scale.y) });
+    // la taille de la case a l'ecran : ses quatre coins projetes
+    const gp = pl.geometry.parameters || { width: 1, height: 1 }, gw = gp.width / 2, gh = gp.height / 2;
+    const cs = [[-gw, -gh], [gw, -gh], [gw, gh], [-gw, gh]].map(([a, c]) => { const q = pl.localToWorld(new THREE.Vector3(a, c, 0)).project(E.cam); return [(q.x + 1) / 2 * W, (1 - q.y) / 2 * H]; });
+    const sw = Math.max(...cs.map((c) => c[0])) - Math.min(...cs.map((c) => c[0])), sh = Math.max(...cs.map((c) => c[1])) - Math.min(...cs.map((c) => c[1]));
+    vis.push({ el: b, x, y, size: Math.min(sw, sh), sel: !!sel, prio: (sel ? 1e9 : 0) + sw * sh });
   });
-  declutter(vis, 32, 23);
+  spotSizes(vis);
+}
+/* Un crayon a la taille de sa case : plein sur une grande case, petit sur une case moyenne, simple point sur
+   une case minuscule a l'ecran (meuble haut et etroit, ou vu de loin). Deux reperes ne se chevauchent
+   jamais : le plus petit des deux se fait plus petit encore, et disparait s'il n'y a vraiment pas la place.
+   Avant, des crayons de 30 px s'empilaient sur des cases de 40 px et cachaient le meuble. */
+function spotSizes(list) {
+  const R = [15, 11, 6], kept = [];
+  // une seule taille pour tout le meuble, celle de la case mediane : des crayons de tailles melangees
+  // font desordre. Seul un repere coince entre deux autres se fait plus petit.
+  const sz = list.map((o) => o.size).sort((a, b) => a - b), med = sz.length ? sz[Math.floor(sz.length / 2)] : 99;
+  const base = med >= 70 ? 0 : med >= 38 ? 1 : 2;
+  list.sort((a, b) => b.prio - a.prio).forEach((o) => {
+    let k = o.sel ? Math.min(base, 1) : Math.max(base, o.size >= 30 ? 0 : 2);
+    const clash = (kk) => kept.some((q) => Math.hypot(q.x - o.x, q.y - o.y) < R[kk] + R[q.k] + 3);
+    while (k < 2 && clash(k)) k++;
+    if (clash(k)) { o.el.style.display = 'none'; return; }
+    o.k = k; o.el.classList.toggle('crowd', k === 1); o.el.classList.toggle('mini', k === 2); kept.push(o);
+  });
 }
 /* Des reperes qui ne se marchent pas dessus : quand le meuble est petit a l'ecran (loin, ou a cote de la
    silhouette), deux crayons ou deux poignees finissaient l'un sur l'autre. Les plus importants (la case
@@ -4570,6 +4776,7 @@ function declutter(list, full, small) {
 /* ---- ready-made cabinets: the same catalogue the engine used, so a pulled handle can only land on
    sizes that really exist in the shop, and the shopping list is rewritten to match ---- */
 const CT = 18;
+const topOf = (m) => (m.sans_plateau ? 0 : num(m.epaisseur_plateau_mm) || CT);   // en kit, pas de plateau : le dessus du caisson
 const caisRef = (sys, w, h) => `${sys.nom}${/caisson/i.test(sys.nom) ? '' : ' caisson'} ${Math.round(w / 10)} x ${Math.round(sys.depth / 10)} x ${Math.round(h / 10)} cm`;
 function caisSys(m) {
   const refs = (m.colonnes || []).map((c) => (c && c.ref) || '').filter(Boolean); if (!refs.length) return null;
@@ -4578,7 +4785,7 @@ function caisSys(m) {
 const nearest = (list, v) => list.reduce((b, x) => Math.abs(x - v) < Math.abs(b - v) ? x : b, list[0]);
 function caisState(o) {
   const m = o.m, sys = caisSys(m); if (!sys) return null;
-  const legs = num(m.pieds_mm), topT = num(m.epaisseur_plateau_mm) || CT;
+  const legs = num(m.pieds_mm), topT = topOf(m);
   const heights = [...new Set(sys.sizes.map((x) => x[1]))].sort((a, b) => a - b);
   const h = nearest(heights, Math.round(num(m.hauteur_mm) - legs - topT));
   const widthsAt = (hh) => [...new Set(sys.sizes.filter((x) => x[1] === hh).map((x) => x[0]))].sort((a, b) => a - b);
@@ -4631,7 +4838,7 @@ function caissonLines(p) {
     if (m.fabrication !== 'caissons') return;
     const sys = caisSys(m); if (!sys) return;
     const L = layoutModule(m, zoneFor(m, mi));
-    const h = Math.round(num(m.hauteur_mm) - num(m.pieds_mm) - (num(m.epaisseur_plateau_mm) || CT));
+    const h = Math.round(num(m.hauteur_mm) - num(m.pieds_mm) - topOf(m));
     // regroupes par article : deux caissons de 400 et 401 mm sont le meme « 40 cm » en magasin, une seule ligne
     (L.boxes || []).forEach((b) => { const w = Math.round(b.x1 - b.x0), k = caisRef(sys, w, h);
       const e = g.get(k) || { sys, w, h, n: 0, prix: 0 }; e.n++; e.prix += Math.round(sys.k[0] + w * h * sys.k[1]); g.set(k, e); });
@@ -5339,7 +5546,8 @@ function renderCut() {
     return;
   }
   const head = document.createElement('div'); head.className = 'urow cuthead';
-  head.innerHTML = `<p class="small muted" style="flex:1">Trait de scie compté à ${KERF} mm entre deux coupes. Les pièces tournées (en orange) ont le fil du bois en travers du panneau.</p>${unitSeg()}`;
+  const anyCh = N.parts.some((x) => x.chant && x.chant.key !== 'pdt');
+  head.innerHTML = `<p class="small muted" style="flex:1">Trait de scie compté à ${KERF} mm entre deux coupes. Les pièces tournées (en orange) ont le fil du bois en travers du panneau.${anyCh ? ' Trait bleu-vert le long d’un bord : arête à plaquer d’un chant.' : ''}</p>${unitSeg()}`;
   box.appendChild(head);
   plans.forEach((g) => {
     const SH = g.sheet;
@@ -5380,7 +5588,7 @@ function renderNotice() {
     renderCut();
   } else if (S.ntab === 'parts') {
     const tb = $('#partsBody'); tb.innerHTML = '';
-    N.parts.forEach((p) => { const tr = document.createElement('tr'); const a = document.createElement('td'); a.className = 'code'; a.textContent = p.code; const b = document.createElement('td'); b.textContent = p.nom; const c = document.createElement('td'); c.className = 'n'; c.textContent = p.dims; tr.append(a, b, c); tb.appendChild(tr); });
+    N.parts.forEach((p) => { const tr = document.createElement('tr'); const a = document.createElement('td'); a.className = 'code'; a.textContent = p.code; const b = document.createElement('td'); b.textContent = p.nom; if (p.chant) { const k = document.createElement('small'); k.className = 'chant'; k.textContent = `chant${p.chant.mm.length > 1 ? 's' : ''} : ${p.chant.lab}`; b.append(k); } const c = document.createElement('td'); c.className = 'n'; c.textContent = p.dims; tr.append(a, b, c); tb.appendChild(tr); });
   } else if (S.ntab === 'hw') {
     const tb = $('#hwBody'); tb.innerHTML = '';
     Object.keys(N.hw).sort().forEach((c) => { const tr = document.createElement('tr'); const a = document.createElement('td'); a.className = 'code'; a.textContent = c; const b = document.createElement('td'); b.textContent = hwName(c, cu); const q = document.createElement('td'); q.className = 'n'; q.textContent = N.hw[c]; tr.append(a, b, q); tb.appendChild(tr); });
@@ -5480,7 +5688,7 @@ renderZones();
 show(-1);
 /* The build the phone is actually running, printed on the home screen. Three rounds were spent wondering
    whether a change had arrived at all; now the answer is on screen. */
-const BUILD = 'coteo-v27';
+const BUILD = 'coteo-v28';
 (() => { const t = $('#buildTag'); if (t) t.textContent = BUILD; })();
 // the first screen is ready: let the launch mark fade out rather than cut
 requestAnimationFrame(() => requestAnimationFrame(() => {

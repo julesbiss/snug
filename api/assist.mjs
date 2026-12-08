@@ -29,10 +29,13 @@ Analyse la photo et réponds UNIQUEMENT avec ce JSON :
  "objets":{"<identifiant d'objet du projet choisi>":<quantité visible ou probable>},
  "zone":{"x":0.0,"y":0.0,"w":0.0,"h":0.0},
  "estimation_mm":{"A":0,"B":0,"C":0},
- "remarques":["obstacle ou contrainte visible, en une phrase courte"]}
+ "obstacles":[{"type":"prise","x":0.0,"y":0.0,"w":0.0,"h":0.0}],
+ "remarques":["contrainte visible, en une phrase courte"]}
 - "zone" : le rectangle où le meuble ira, en fractions de la largeur et de la hauteur de l'image (0 = gauche/haut, 1 = droite/bas). Il touche le sol si le meuble est posé au sol.
 - "estimation_mm" : largeur A, hauteur B, profondeur C possibles, estimées d'après les objets de taille connue (porte ≈ 2040 mm, prise ≈ 300 mm du sol, TV…). Mets 0 si tu ne peux pas estimer.
-- "remarques" : prises, plinthes, radiateurs, fenêtres, interrupteurs, pente d'escalier, objets à garder. 4 au maximum.
+- "obstacles" : chaque prise, interrupteur, radiateur, tuyau, plinthe ou appui de fenêtre visible sur le mur, dans la zone ou juste autour. "type" vaut exactement prise, interrupteur, radiateur, tuyau, plinthe, appui ou autre ; x, y, w, h : son rectangle, en fractions de l'image comme la zone. 8 au maximum.
+- "remarques" : les autres contraintes (fenêtre, porte, pente d'escalier, objet à garder), sans répéter les obstacles. 3 au maximum.
+- Écris tout en français, phrases courtes, sans jargon.
 - N'invente rien : seulement ce qui est visible ou très probable.`;
 }
 

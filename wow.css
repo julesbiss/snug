@@ -271,3 +271,31 @@ body.stagefull .toast{z-index:60}
 .spot.crowd svg{transform:scale(.78)}
 .grip.crowd{transform-origin:center}
 .grips .grip.crowd{scale:.78}
+/* les arêtes à plaquer d'une pièce, sous son nom dans l'onglet Pièces */
+#partsBody small.chant{display:block;margin-top:1px;font-size:11.5px;color:var(--muted);letter-spacing:.01em}
+/* Le « − » d'une tuile choisie : un vrai bouton, rond et blanc comme le compteur est orange en face. Le petit
+   tiret gris d'avant se perdait sur le fond sombre : on croyait ne pouvoir qu'ajouter. */
+.tile .minus{top:6px;left:6px;width:28px;height:28px;border-radius:14px;background:rgba(255,255,255,.95);color:var(--ink);font-size:20px;font-weight:600;
+  box-shadow:0 0 0 2px rgba(255,255,255,.35),0 3px 10px rgba(0,0,0,.28);transition:transform .12s}
+.tile .minus::after{content:"";position:absolute;inset:-8px}
+.tile .minus:active{transform:scale(.9)}
+/* Les cotes d'un obstacle, à saisir au mètre : bas depuis le sol, position, largeur, hauteur */
+.obsgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+.obsf{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:6px;row-gap:3px;font-size:11.5px;color:var(--soft-fg);min-width:0}
+.obsf>span{grid-column:1/-1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.obsf input{width:100%;min-width:0;min-height:36px;box-sizing:border-box;font-family:var(--f-num);font-size:13px;border:1px solid var(--line);
+  border-radius:var(--r-sm);padding:0 8px;background:var(--surface);color:var(--ink)}
+.obsf .uu{font-style:normal;font-family:var(--f-num);font-size:11.5px;color:var(--muted)}
+.obsrow.est{border-color:rgba(250,72,0,.45);box-shadow:inset 0 0 0 1px rgba(250,72,0,.18)}
+.obsest{font-size:12px;line-height:1.4;font-weight:600;color:var(--accent-hi)}
+/* une case minuscule a l'ecran : un point, sans crayon, avec une cible de doigt plus grande que lui */
+.spot.mini{width:12px;height:12px;border-radius:6px;background:rgba(255,255,255,.95);box-shadow:0 1px 5px rgba(0,0,0,.35),0 0 0 2px rgba(17,54,62,.18)}
+.spot.mini svg{display:none}
+.spot::after{content:"";position:absolute;inset:-7px;border-radius:50%}
+.spot.mini::after{inset:-12px}
+/* le conseil des crayons, en deux lignes courtes */
+.coach{max-width:min(330px,calc(100% - 24px));padding:7px 14px 8px;background:rgba(17,54,62,.9);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.coach b,.coach span{text-wrap:balance}
+.coach span{font-size:11px}
+.coach{width:max-content}
+#aiPhoto .rowb .btn{white-space:nowrap;flex-shrink:0}
