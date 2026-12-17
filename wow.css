@@ -299,3 +299,45 @@ body.stagefull .toast{z-index:60}
 .coach span{font-size:11px}
 .coach{width:max-content}
 #aiPhoto .rowb .btn{white-space:nowrap;flex-shrink:0}
+
+/* ================= avis ================= */
+/* Le bouton « Avis » : toujours là, en haut à droite, avec son mot à côté de l'icône pour qu'on le trouve */
+.fbbtn{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 13px 0 11px;border-radius:18px;align-self:center;
+  font-size:13px;font-weight:600;color:var(--ink);background:rgba(255,255,255,.72);border:1px solid var(--line);box-shadow:0 4px 12px rgba(17,54,62,.08);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.fbbtn:active{transform:scale(.96)}
+.fbbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* la feuille d'avis monte du bas, par-dessus l'écran en cours, qu'on retrouve tel quel en fermant */
+.fbsheet{position:fixed;inset:0;z-index:40;display:flex;align-items:flex-end;justify-content:center;background:rgba(10,30,35,.42);
+  -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);animation:fbfade .18s ease-out}
+.fbsheet[hidden]{display:none}
+.fbin{width:100%;max-width:560px;max-height:calc(100% - 24px - env(safe-area-inset-top,0px));overflow-y:auto;box-sizing:border-box;background:var(--surface);border-radius:20px 20px 0 0;
+  padding:18px max(18px,env(safe-area-inset-right,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px));
+  display:flex;flex-direction:column;gap:10px;box-shadow:0 -10px 40px rgba(0,0,0,.18);animation:fbup .24s cubic-bezier(.2,.8,.2,1)}
+.fbin h2{margin:0;font-size:20px}
+.fbin #fbWhere{margin:2px 0 0}
+.fbin textarea,.fbin input[type=email]{width:100%;box-sizing:border-box;font-family:var(--f-ui);font-size:16px;color:var(--fg);background:var(--surface2);
+  border:1px solid var(--line2);border-radius:var(--r-sm);padding:11px 12px;resize:vertical}
+.fbin textarea:focus,.fbin input[type=email]:focus{outline:2px solid var(--accent);outline-offset:0;border-color:transparent}
+.fbmood{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.fbmood button{all:unset;cursor:pointer;text-align:center;padding:10px 6px;border-radius:12px;border:1px solid var(--line2);font-size:14px;font-weight:600;color:var(--fg);background:var(--surface)}
+.fbmood button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-hi)}
+.fbmood button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fbchk{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.4;color:var(--fg)}
+.fbchk input{width:20px;height:20px;margin:0;flex-shrink:0;accent-color:var(--ink)}
+.fbmsg{margin:0;font-weight:600}
+.fbmsg.ok{color:var(--teal,#367072)}
+.fbmsg.err{color:var(--accent-hi)}
+@keyframes fbup{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes fbfade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.fbsheet,.fbin{animation:none}}
+/* l'accord avant d'envoyer la photo à l'IA */
+#aiPhoto .aibtns{display:flex;gap:8px;flex-shrink:0}
+#aiPhoto .aioff{gap:10px}
+#aiPhoto .aioff svg{vertical-align:-4px;width:15px;height:15px}
+/* les pages légales, en bas de l'accueil */
+.legalfoot{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 10px;padding:6px 0 4px;font-size:12.5px;color:var(--muted)}
+.legalfoot a{color:inherit;text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
+@media (max-width:350px){.fbbtn span{display:none}.fbbtn{width:36px;padding:0;justify-content:center}}
+.apptitle{min-width:0}
+.apptitle b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

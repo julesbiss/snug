@@ -55,8 +55,25 @@ Autre option gratuite : GitHub Pages (Settings → Pages → branche `main`, dos
 2. Sur Vercel : Settings → Environment Variables → `GEMINI_API_KEY` = la clé. Facultatif : `GEMINI_MODEL` (par défaut `gemini-3.8-flash`).
 3. Deployments → Redeploy.
 
-Offre gratuite : quota limité par jour, et Google peut utiliser les contenus envoyés (photos, textes) pour améliorer ses produits.
-L'appli le signale à l'utilisateur avant l'analyse d'une photo.
+Attention : les conditions de l'API Gemini (version du 23 mars 2026) réservent aux services payants les applications
+proposées à des utilisateurs de l'Espace économique européen, de la Suisse ou du Royaume-Uni. Avant d'ouvrir COTEO au
+public, il faut donc soit activer la facturation du projet Google Cloud, soit couper l'aide IA.
+L'appli demande l'accord de l'utilisateur avant d'envoyer une photo à Google ; le choix se change dans `legal.html`.
+
+### Brancher les avis et le compteur d'étapes (gratuit)
+
+Le bouton « Avis » et le compteur d'étapes anonyme envoient vers `api/feedback`, qui range tout dans un Google Sheet.
+Tant que ce n'est pas branché, rien n'est perdu : tout attend sur le téléphone et repart plus tard.
+
+1. Créez un Google Sheet vide (par exemple « COTEO — retours »).
+2. Extensions → Apps Script → collez tout le contenu de `tools/coteo-sheet.gs` → Enregistrer.
+3. Choisissez la fonction `installer` → ▶ Exécuter → acceptez les autorisations. Les onglets Avis, Étapes et Entonnoir apparaissent.
+4. Déployer → Nouveau déploiement → type « Application web » → Exécuter en tant que « Moi », Accès « Tout le monde » → Déployer.
+   Copiez l'adresse qui finit par `/exec`.
+5. Facultatif : Paramètres du projet (roue dentée) → Propriétés du script → `TOKEN` = un mot de passe au hasard.
+6. Sur Vercel : Settings → Environment Variables → `COTEO_SHEET_URL` = l'adresse `/exec` (et `COTEO_SHEET_TOKEN` = le même mot de passe),
+   en type Secret. Puis Deployments → Redeploy.
+7. Vérification : ouvrez `https://<votre-site>/api/feedback` — la réponse doit contenir `"branche":true`.
 
 ### Activer le rendu réaliste (gratuit)
 

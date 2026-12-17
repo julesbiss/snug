@@ -1,3 +1,6 @@
+/* Geist et Geist Mono (licence OFL, fonts/OFL-Geist.txt), en fichiers locaux */
+@font-face{font-family:'Geist';src:url(fonts/Geist-Variable.woff2) format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:'Geist Mono';src:url(fonts/GeistMono-Variable.woff2) format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
 /* COTEO · vos cotes, votre meuble. A light, quiet interface so the furniture and the real product photos
    carry the page: warm off-white paper, white cards with hairline borders, deep petrol type, and the orange
    of the brand kept for one thing at a time — what is selected, and what to do next. Geist, tabular numbers.

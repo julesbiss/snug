@@ -5,6 +5,9 @@ const num = (...v) => { for (const x of v) { if (x === null || x === undefined |
 const pos = (...v) => { for (const x of v) { const n = +x; if (Number.isFinite(n) && n > 0) return n; } return 0; };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const R0 = (v) => Math.round(v);
+/* The build the phone is actually running, printed on the home screen. Three rounds were spent wondering
+   whether a change had arrived at all; now the answer is on screen. */
+const BUILD = 'coteo-v29';
 /* Les tailles reecrites dans le plan gardent le dixieme de millimetre : arrondies au millimetre, six cases
    d'une colonne perdaient jusqu'a 3 mm que la mise en page redistribuait, et un tiroir de 450 mm
    ressortait a 451 — refuse par sa propre regle. */
@@ -1089,6 +1092,7 @@ $('#photoIn').addEventListener('change', (e) => {
   S.f35 = 0; exifF35(f).then((v) => { S.f35 = v || 0; S.zones.forEach((zz) => { zz._pk = null; }); if (S.step === 1) drawCotes(); });
   const img = new Image(); img.src = URL.createObjectURL(f);
   S.zones = []; S.sel = 0; S.aiNotes = []; renderAiNotes(); setPhoto(img, false, () => aiPhoto()); renderZones();
+  track('photo');
 });
 
 /* ================= navigation ================= */
@@ -1116,6 +1120,7 @@ function show(step) {
 function showNow(step) {
   const before = S.shown; S.shown = step;
   S.step = step; if (step >= 0) S.lastStep = step;
+  if (step >= 1 && step <= 3) track(['', 'etape_cotes', 'etape_contenu', 'etape_profil'][step]);   // arriver à une étape, c'est avoir fini la précédente
   document.querySelectorAll('[data-step]').forEach((s) => { s.hidden = +s.dataset.step !== step; });
   // app chrome: at home the logo and the tab bar; inside a project a back arrow, the title of the screen, and the action bar
   const home = step === -1; document.body.classList.toggle('home', home);
@@ -1183,6 +1188,7 @@ function startNew(type) {
   S.budget = 0; S.fit = [null, null, null]; S.bgUndo = null;
   if (type) S.project = type;
   renderAiNotes(); renderOptions(); setPhoto(examplePhoto(), true); newProject();
+  track('nouveau_projet', type || '');
 }
 $('#newBtn').onclick = () => startNew();
 $('#homeBtn').onclick = () => show(-1);
@@ -1468,8 +1474,26 @@ async function aiPing() {
   $('#aiText').hidden = !S.ai;
 }
 function aiCard(el, html) { el.hidden = false; el.innerHTML = html; }
-async function aiPhoto() {
+/* La photo ne part chez Google (Gemini) qu'avec l'accord de la personne. Le choix est gardé ; il se change
+   dans la page Confidentialité. Refuser n'enlève rien : on trace et on mesure soi-même, comme avant. */
+const AI_PHOTO = 'snug.ia.photo';
+function aiConsent() { try { return localStorage.getItem(AI_PHOTO) || ''; } catch { return ''; } }
+async function aiPhoto(once) {
   const el = $('#aiPhoto'); if (!S.ai || S.example || !S.photoData) { el.hidden = true; return; }
+  const c = aiConsent();
+  if (c !== '1' && !once) {
+    if (c === '0') {
+      aiCard(el, `<div class="rowb aioff"><span class="muted small">${SPARK} Analyse par l’IA désactivée.</span><button type="button" class="btn ghost sm" id="aiOnce">Analyser cette photo</button></div>`);
+      $('#aiOnce').onclick = () => aiPhoto(true); return;
+    }
+    aiCard(el, `<div class="aihead">${SPARK}<b>Analyser la photo avec l’IA ?</b></div>
+      <p class="small">Elle repère le meuble à faire, son emplacement et les prises du mur. Pour ça, la photo est envoyée à Google (Gemini), qui l’analyse sans s’en servir pour entraîner ses modèles. COTEO ne la garde pas : elle reste sur votre téléphone.</p>
+      <div class="rowb"><a class="small muted" href="legal.html#confidentialite">En savoir plus</a><span class="aibtns"><button type="button" class="btn ghost sm" id="aiNo">Non merci</button><button type="button" class="btn primary sm" id="aiYes">Analyser</button></span></div>`);
+    $('#aiYes').onclick = () => { try { localStorage.setItem(AI_PHOTO, '1'); } catch {} aiPhoto(); };
+    $('#aiNo').onclick = () => { try { localStorage.setItem(AI_PHOTO, '0'); } catch {} aiPhoto(); };
+    return;
+  }
+  track('ia_analyse');
   aiCard(el, `<div class="aihead">${SPARK}<b>Analyse de la photo…</b></div><div class="shimmer"></div>`);
   const shot = S.photo;
   try {
@@ -1504,6 +1528,7 @@ async function aiPhoto() {
     if (!lines.length) { aiCard(el, `<div class="aihead">${SPARK}<b>Rien de particulier repéré</b></div>`); return; }
     aiCard(el, `<div class="aihead">${SPARK}<b>Ce que l’IA voit sur la photo</b></div><ul class="ailist">${lines.join('')}</ul><div class="rowb"><span class="muted small">Tout reste modifiable ensuite.</span><button type="button" class="btn primary sm" id="aiApply">Utiliser ces infos</button></div>`);
     $('#aiApply').onclick = () => {
+      track('ia_utilisee');
       if (proj) S.project = proj[0];
       const it = curItems(); objs.forEach(([k, v]) => { const def = ENG.itemsOf(S.project).find((i) => i.id === k); it[k] = Math.min(def.max || 1, Math.round(+v)); });
       if (zoneOk) { const c = (v) => clamp(+v, 0, 1); const zz = rectZone(c(z.x), c(z.y), Math.min(c(z.w), 1 - c(z.x)), Math.min(c(z.h), 1 - c(z.y)), { est: r.estimation_mm || null }); zz.obs = obsAI.map(({ label, ...o }) => o); S.zones = [zz]; S.sel = 0; S.zonesTouched = true; }
@@ -1667,7 +1692,7 @@ $('#realBtn').onclick = makeReal;
 let PDFLIB = null, PDFFONT, PDFMARK;
 function loadPdfLib() {
   if (window.jspdf) return Promise.resolve(window.jspdf);
-  return PDFLIB || (PDFLIB = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'; sc.onload = () => res(window.jspdf); sc.onerror = () => { PDFLIB = null; rej(new Error('pdf')); }; document.head.appendChild(sc); }));
+  return PDFLIB || (PDFLIB = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'vendor/jspdf.2.5.1.umd.min.js'; /* servi par COTEO : pas de requête vers un CDN */ sc.onload = () => res(window.jspdf); sc.onerror = () => { PDFLIB = null; rej(new Error('pdf')); }; document.head.appendChild(sc); }));
 }
 // les polices du PDF : Geist en trois graisses et Geist Mono pour les chiffres, reduites aux caracteres du francais
 const PDF_FACES = [['G', 'normal', 'Geist-Regular'], ['G', 'bold', 'Geist-SemiBold'], ['GB', 'normal', 'Geist-Bold'], ['GM', 'normal', 'GeistMono-SemiBold'], ['GR', 'normal', 'GeistMono-Regular']];
@@ -1696,7 +1721,7 @@ const pdfTxt = (t) => String(t ?? '').replace(/[\u202F\u2009\u00A0]/g, ' ').repl
 async function makePdf(kind) {
   const p = currentProp(), cu = S.custom[S.active]; if (!p || !cu || makePdf.busy) return;
   makePdf.busy = true; toast('Préparation du dossier PDF…');
-  try { await buildPdf(kind, p, cu); }
+  try { await buildPdf(kind, p, cu); track('pdf', kind); }
   catch (e) { console.warn(e); toast('Le PDF n’a pas pu être créé. Réessayez.'); }
   finally { makePdf.busy = false; }
 }
@@ -2514,6 +2539,7 @@ function generate() {
     S.fit = [null, null, null]; S.bgUndo = null;
     S.active = 1; if (S.budget) { fitAll(); S.active = pickBudgetActive(); }
     E.revealNext = 1; renderResult();
+    track('resultat', S.fab);
   } catch (e) {
     if (window.COTEO_DEBUG && e.message !== 'no_zone') console.error('generate', e);
     /* On peut arriver ici sans passer par « Continuer » (les pastilles d'etapes en haut) : on dit alors
@@ -3355,7 +3381,7 @@ function updateBar() {
   $('#nextBtn').textContent = i < PANES.length - 1 ? PANES[i + 1][1] + ' →' : 'Enregistrer';
 }
 function goPane(id, dir) {
-  S.pane = id;
+  S.pane = id; if (id === 'liste' || id === 'notice') track(id);
   document.querySelectorAll('#panes .pane').forEach((p) => { const on = p.dataset.pane === id; p.hidden = !on; if (on) { p.classList.toggle('back', dir < 0); p.style.animation = 'none'; void p.offsetWidth; p.style.animation = ''; } });
   renderCfgNav();
   if (id === 'notice') renderNotice();
@@ -5629,6 +5655,7 @@ function snapshot() {
     result: S.result, custom: S.custom, active: S.active, genZones: S.genZones, view: S.view, budget: S.budget || 0, fit: S.fit };
 }
 function saveProject(name) {
+  track('enregistrer');
   S.projName = name || `${projectName()} du ${new Date().toLocaleDateString('fr-FR')}`; if (!S.projId) S.projId = 'p' + Date.now().toString(36);
   const snap = snapshot(); snap.id = S.projId;
   try { // the picture of the furniture, for the project cards
@@ -5681,14 +5708,121 @@ const tabOn = (proj) => { $('#tabProj').toggleAttribute('aria-current', proj); i
 $('#projBtn').onclick = () => { renderProjects(); $('#sheet').hidden = false; stopLoop(); document.body.classList.add('insheet'); tabOn(true); };
 $('#sheetClose').onclick = () => { $('#sheet').hidden = true; document.body.classList.remove('insheet'); tabOn(false); if (S.step === -1) renderHome(); if (S.step === 4 && currentProp() && S.view === '3d') startLoop(); };
 
+/* ================= avis et statistiques d'usage =================
+   Deux choses seulement partent de l'appli vers l'équipe : un avis que la personne écrit elle-même, et un
+   compteur d'étapes anonyme (où les gens arrivent, où ils s'arrêtent). Ni nom, ni photo, ni contenu de
+   projet dans le compteur. Les deux passent par api/feedback, qui les range dans un tableur. Si le
+   tableur n'est pas branché, ou s'il n'y a pas de réseau, tout attend sur le téléphone et repart plus tard. */
+const STATS_OFF = 'snug.stats.off', ANON = 'snug.anon', SQ = 'snug.stats.q', FBQ = 'snug.fb.q';
+const lsJ = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch { return d; } };
+const lsJset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const QS = new URLSearchParams(location.search);
+const rid = () => { try { const b = new Uint8Array(8); crypto.getRandomValues(b); return [...b].map((x) => x.toString(16).padStart(2, '0')).join(''); } catch { return Math.random().toString(16).slice(2, 18); } };
+// Mesure d'audience exemptée de consentement (CNIL) : finalité limitée au compteur, données anonymes,
+// identifiant renouvelé au bout de 13 mois sans jamais être prolongé, refus possible à tout moment.
+function statsOn() {
+  try { if (localStorage.getItem(STATS_OFF) === '1') return false; } catch { return false; }
+  if (navigator.globalPrivacyControl) return false;                                     // le signal « ne pas suivre » du navigateur vaut refus
+  if (QS.has('shot') || (QS.has('debug') && !QS.has('stats'))) return false;             // les essais ne comptent pas
+  if (/^(localhost|127\.|0\.0\.0\.0)/.test(location.hostname) && !QS.has('stats')) return false;
+  return true;
+}
+function anonId() {
+  let a = lsJ(ANON, null);
+  if (!a || !a.id || !(Date.now() - (a.at || 0) < 395 * 864e5)) { a = { id: rid(), at: Date.now() }; lsJset(ANON, a); }
+  return a.id;
+}
+const SESSION = rid();
+const devKind = () => (/iPhone|iPad|iPod/.test(navigator.userAgent) ? 'iphone' : /Android/.test(navigator.userAgent) ? 'android' : 'ordinateur');
+// une étape de l'entonnoir ne compte qu'une fois par visite et par type de meuble ; un clic ou un PDF, à chaque fois
+const ONCE = new Set(['ouverture', 'nouveau_projet', 'photo', 'ia_analyse', 'ia_utilisee', 'etape_cotes', 'etape_contenu', 'etape_profil', 'resultat', 'liste', 'notice']);
+const seenEv = new Set();
+let statQ = lsJ(SQ, []); if (!Array.isArray(statQ)) statQ = [];
+function track(e, d) {
+  if (!statsOn()) return;
+  const key = e + '|' + (S.project || '');
+  if (ONCE.has(e)) { if (seenEv.has(key)) return; seenEv.add(key); }
+  statQ.push({ t: new Date().toISOString(), e, p: e === 'ouverture' || (S.step === -1 && e !== 'nouveau_projet') ? '' : S.project || '', d: d == null ? '' : String(d).slice(0, 60) });
+  if (statQ.length > 300) statQ = statQ.slice(-300);
+  lsJset(SQ, statQ);
+  clearTimeout(track.tm); track.tm = setTimeout(flushStats, statQ.length >= 12 ? 0 : 15000);
+}
+async function flushStats() {
+  if (flushStats.busy || !statQ.length || !statsOn()) return;
+  const batch = statQ.slice(0, 60); flushStats.busy = true;
+  try {
+    const r = await fetch('api/feedback', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ kind: 'etapes', anon: anonId(), session: SESSION, v: BUILD, dev: devKind(), events: batch }) });
+    if (r.ok) { statQ = statQ.slice(batch.length); lsJset(SQ, statQ); }
+  } catch {} finally { flushStats.busy = false; }
+}
+// Un avis attend sur le téléphone tant que le serveur n'a pas dit qu'il l'a rangé.
+let fbQ = lsJ(FBQ, []); if (!Array.isArray(fbQ)) fbQ = [];
+async function flushFeedback() {
+  if (flushFeedback.busy || !fbQ.length) return 'vide';
+  flushFeedback.busy = true; let out = 'attente';
+  try {
+    while (fbQ.length) {
+      const r = await fetch('api/feedback', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'avis', ...fbQ[0] }) });
+      if (!r.ok) break;
+      fbQ.shift(); lsJset(FBQ, fbQ); out = 'envoye';
+    }
+  } catch {} finally { flushFeedback.busy = false; }
+  return fbQ.length ? 'attente' : out;
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { flushStats(); flushFeedback(); } });
+setTimeout(() => { flushStats(); flushFeedback(); }, 4000);   // ce qui attendait depuis la dernière fois
+// Les liens vers les enseignes : un clic sortant, compté par enseigne, sans l'article lui-même.
+document.addEventListener('click', (ev) => {
+  const a = ev.target.closest && ev.target.closest('a[href^="http"]'); if (!a) return;
+  let h = ''; try { h = new URL(a.href).hostname.replace(/^www\./, ''); } catch { return; }
+  if (/ikea|leroymerlin|castorama|bricodepot|bricomarche|manomano|but\.fr/.test(h)) track('clic_enseigne', h.split('.')[0]);
+}, true);
+
+/* L'état du projet joint à un avis : de quoi refaire le même meuble chez nous, sans la photo ni le nom. */
+function feedbackContext() {
+  const z = S.zones.map((x) => ({ A: x.A || '', B: x.B || '', C: x.C || '', D: x.D || '', obstacles: (x.obs || []).length }));
+  const ctx = { ecran: S.step === -1 ? 'accueil' : ['projet', 'cotes', 'contenu', 'profil', 'resultat'][S.step] || S.step, onglet: S.step === 4 ? S.pane : '',
+    projet: S.step >= 0 ? S.project : '', zones: S.step >= 0 ? z : [], contenu: S.itemsBy[S.project] || {}, fabrication: S.fab, niveau: S.level, outils: [...(S.tools || [])], enseignes: [...(S.shops || [])],
+    ambiance: S.ambiance, budget: S.budget || '', proposition: S.active >= 0 ? S.active + 1 : '', prix: (($('#pPrice') || {}).textContent || '').trim(), photo: S.example ? 'exemple' : 'la sienne (non jointe)' };
+  return JSON.stringify(ctx).slice(0, 6000);
+}
+function openFeedback() {
+  const sh = $('#fbSheet'); sh.hidden = false; document.body.classList.add('insheet-fb');
+  $('#fbMsg').hidden = true; $('#fbSend').disabled = false;
+  $('#fbWhere').textContent = S.step === -1 ? 'depuis l’accueil' : S.step === 4 ? `depuis le résultat${S.pane ? ' (' + S.pane + ')' : ''}` : `depuis l’étape « ${STEP_TITLES[S.step] || ''} »`;
+  setTimeout(() => $('#fbText').focus(), 60);
+}
+function closeFeedback() { $('#fbSheet').hidden = true; document.body.classList.remove('insheet-fb'); }
+$('#fbBtn').onclick = openFeedback;
+$('#fbClose').onclick = closeFeedback;
+$('#fbSheet').addEventListener('click', (e) => { if (e.target.id === 'fbSheet') closeFeedback(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#fbSheet').hidden) closeFeedback(); });
+$('#fbText').addEventListener('input', () => { $('#fbMsg').hidden = true; });
+$('#fbMood').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $('#fbMsg').hidden = true; $('#fbMood').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
+$('#fbSend').onclick = async () => {
+  const text = $('#fbText').value.trim(), mood = ($('#fbMood [aria-pressed="true"]') || {}).dataset;
+  const mail = $('#fbMail').value.trim(), msg = $('#fbMsg');
+  if (!text && !(mood && mood.m)) { msg.hidden = false; msg.className = 'small fbmsg err'; msg.textContent = 'Écrivez un mot, ou choisissez une impression.'; return; }
+  if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) { msg.hidden = false; msg.className = 'small fbmsg err'; msg.textContent = 'Cette adresse e-mail ne semble pas complète.'; return; }
+  fbQ.push({ t: new Date().toISOString(), humeur: mood && mood.m ? ['', 'ça coince', 'ça va', 'j’adore'][+mood.m] : '', message: text.slice(0, 2000), email: mail.slice(0, 120),
+    contexte: $('#fbCtx').checked ? feedbackContext() : '', v: BUILD, dev: devKind(), ecran: `${innerWidth}×${innerHeight}` });
+  lsJset(FBQ, fbQ); $('#fbSend').disabled = true;
+  track('avis', mood && mood.m ? ['', 'coince', 'va', 'adore'][+mood.m] : '');
+  const r = await flushFeedback();
+  msg.hidden = false; msg.className = 'small fbmsg ok';
+  msg.textContent = r === 'envoye' ? 'Merci ! Votre avis est bien arrivé.' : 'Merci ! Votre avis est gardé sur ce téléphone et partira dès que possible.';
+  $('#fbText').value = ''; $('#fbMood').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', 'false'));
+  setTimeout(() => { if (!$('#fbSheet').hidden) closeFeedback(); }, 1800);
+};
+track('ouverture', devKind());
+
 aiPing(); renderPing();
 renderOptions();
 setPhoto(examplePhoto(), true);
 renderZones();
 show(-1);
-/* The build the phone is actually running, printed on the home screen. Three rounds were spent wondering
-   whether a change had arrived at all; now the answer is on screen. */
-const BUILD = 'coteo-v28';
+// (BUILD est défini en tête de fichier : les statistiques d'usage en ont besoin dès le premier écran)
 (() => { const t = $('#buildTag'); if (t) t.textContent = BUILD; })();
 // the first screen is ready: let the launch mark fade out rather than cut
 requestAnimationFrame(() => requestAnimationFrame(() => {

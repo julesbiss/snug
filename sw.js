@@ -1,9 +1,9 @@
 // COTEO service worker: keeps the app shell available offline and loads fast on repeat visits.
 // Bump VERSION on each release so phones pick up the new files.
-const VERSION = 'coteo-v28';
+const VERSION = 'coteo-v29';
 const SHELL = ['./', 'index.html', 'styles.css', 'glass.css', 'wow.css', 'engine.js', 'app.js', 'previews/tv.jpg', 'previews/dressing.jpg', 'previews/biblio.jpg', 'previews/escalier.jpg', 'previews/bureau.jpg', 'previews/autre.jpg', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'brand/coteo-wordmark.svg', 'brand/coteo-lockup.svg',
   'fonts/Geist-Regular.ttf', 'fonts/Geist-SemiBold.ttf', 'fonts/Geist-Bold.ttf', 'fonts/GeistMono-SemiBold.ttf', 'fonts/GeistMono-Regular.ttf',
-  'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'];
+  'fonts/Geist-Variable.woff2', 'fonts/GeistMono-Variable.woff2', 'vendor/three.r128.min.js', 'vendor/jspdf.2.5.1.umd.min.js', 'legal.html'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
